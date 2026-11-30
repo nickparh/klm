@@ -114,6 +114,13 @@ class AppLocalizations {
     'FileSystemException: El Explorador no pudo mostrar la ruta.':
         'err_explorer_failed',
     'Unsafe Kontakt registry key: ': 'err_unsafe_registry_key',
+    'The library name or registry key is invalid.':
+        'err_name_or_regkey_invalid_at',
+    'The library metadata is invalid.': 'err_library_metadata_invalid_at',
+    'The Kontakt library metadata is invalid.':
+        'err_kontakt_metadata_invalid_at',
+    'The Kontakt content directory is invalid or does not exist.':
+        'err_content_dir_invalid_at',
   };
 
   /// Translates known raw error messages; unknown text passes through.
@@ -128,7 +135,7 @@ class AppLocalizations {
     for (final entry in _errorMessagePrefixes.entries) {
       if (text.startsWith(entry.key)) {
         return format(entry.value, {
-          'detail': text.substring(entry.key.length),
+          'detail': text.substring(entry.key.length).trimLeft(),
         });
       }
     }
@@ -243,7 +250,7 @@ class AppLocalizations {
       'confirmRemoveTitle': 'Remove library records?',
       'confirmRemoveMultipleTitle': 'Remove {count} library records?',
       'confirmAddMessage':
-          'The following libraries will be registered for Kontakt:',
+          'The following {count} libraries will be registered for Kontakt:',
       'skippedFoldersSummary':
           '{count} folders without Kontakt library metadata were skipped.',
       'candidateAmbiguous':
@@ -525,6 +532,15 @@ class AppLocalizations {
           'The Windows helper operation was cancelled or failed.',
       'err_helper_no_response': 'The Windows helper returned no response.',
       'err_unsafe_registry_key': 'Unsafe Kontakt registry key: {detail}',
+      'err_name_or_regkey_invalid_at':
+          'The library name or registry key is invalid. {detail}',
+      'err_library_metadata_invalid_at':
+          'The library metadata is invalid. {detail}',
+      'err_kontakt_metadata_invalid_at':
+          'The Kontakt library metadata is invalid. {detail}',
+      'err_content_dir_invalid_at':
+          'The Kontakt content directory is invalid or does not exist. '
+          '{detail}',
       'err_native_shell':
           'The native Windows shell component is unavailable. Reinstall or update Kontakt Library Manager.',
       'err_native_registry':
@@ -1217,7 +1233,7 @@ class AppLocalizations {
       'confirmRemoveTitle': 'Удалить записи библиотеки?',
       'confirmRemoveMultipleTitle': 'Удалить {count} записей библиотеки?',
       'confirmAddMessage':
-          'Следующие библиотеки будут зарегистрированы в Kontakt:',
+          'Следующие библиотеки ({count}) будут зарегистрированы в Kontakt:',
       'skippedFoldersSummary':
           'Пропущено {count} папок без метаданных библиотеки Kontakt.',
       'candidateAmbiguous':
@@ -1498,6 +1514,14 @@ class AppLocalizations {
           'Операция Windows-помощника отменена или завершилась с ошибкой.',
       'err_helper_no_response': 'Windows-помощник не вернул ответ.',
       'err_unsafe_registry_key': 'Небезопасный ключ реестра Kontakt: {detail}',
+      'err_name_or_regkey_invalid_at':
+          'Некорректное имя библиотеки или ключ реестра: {detail}',
+      'err_library_metadata_invalid_at':
+          'Некорректные метаданные библиотеки: {detail}',
+      'err_kontakt_metadata_invalid_at':
+          'Некорректные метаданные библиотеки Kontakt: {detail}',
+      'err_content_dir_invalid_at':
+          'Каталог контента Kontakt недоступен или не существует: {detail}',
       'err_native_shell':
           'Нативный компонент Windows (оболочка) недоступен. Переустановите или обновите Kontakt Library Manager.',
       'err_native_registry':

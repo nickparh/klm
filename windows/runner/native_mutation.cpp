@@ -637,11 +637,38 @@ bool ValidateProductHints(const std::wstring& xml, const std::wstring& name,
          XmlNodeText(document.Get(), L"/ProductHints/Product/SNPID") == snpid;
 }
 
+// Identifies the library behind a per-operation error so dialogs can name
+// the failing entry instead of forcing a manual one-by-one search.
+std::wstring DescribeOperation(const MutationOperation& operation) {
+  std::wstring identity = operation.name;
+  if (operation.content_path.has_value() &&
+      !operation.content_path->empty()) {
+    if (!identity.empty()) identity += L" ";
+    identity += L"(" + *operation.content_path + L")";
+  }
+  return identity;
+}
+
+void AppendOperationIdentity(std::wstring* error,
+                             const MutationOperation& operation) {
+  const std::wstring identity = DescribeOperation(operation);
+  if (identity.empty() || error->empty()) return;
+  *error += L" ";
+  *error += identity;
+}
+
+void SetOperationError(std::wstring* error, const wchar_t* base,
+                       const MutationOperation& operation) {
+  *error = base;
+  AppendOperationIdentity(error, operation);
+}
+
 bool ValidateOperations(MutationRequest* request, std::wstring* error) {
   for (MutationOperation& operation : request->operations) {
     if (!NormalizeSafeComponent(&operation.name) ||
         !NormalizeSafeComponent(&operation.reg_key)) {
-      *error = L"The library name or registry key is invalid.";
+      SetOperationError(error, L"The library name or registry key is invalid.",
+                        operation);
       return false;
     }
     if (operation.visibility < -1 || operation.visibility > 255 ||
@@ -650,7 +677,7 @@ bool ValidateOperations(MutationRequest* request, std::wstring* error) {
         !NormalizeOptionalSafeComponent(&operation.jdx) ||
         !NormalizeOptionalSafeComponent(&operation.upid) ||
         !NormalizeOptionalSafeComponent(&operation.auth_system)) {
-      *error = L"The library metadata is invalid.";
+      SetOperationError(error, L"The library metadata is invalid.", operation);
       return false;
     }
 
@@ -660,13 +687,18 @@ bool ValidateOperations(MutationRequest* request, std::wstring* error) {
           !operation.product_hints_xml.has_value() ||
           !ValidateProductHints(*operation.product_hints_xml, operation.name,
                                 operation.reg_key, *operation.snpid)) {
-        *error = L"The Kontakt library metadata is invalid.";
+        SetOperationError(error,
+                          L"The Kontakt library metadata is invalid.",
+                          operation);
         return false;
       }
       if (operation.visibility == -1) operation.visibility = 3;
     } else if (operation.type == MutationType::kRelocate) {
       if (!NormalizeContentDirectory(&operation.content_path)) {
-        *error = L"The Kontakt content directory is invalid or does not exist.";
+        SetOperationError(
+            error, L"The Kontakt content directory is invalid or does not "
+                   L"exist.",
+            operation);
         return false;
       }
     }
@@ -1022,12 +1054,16 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
     if (operation.type == MutationType::kUpsert) {
       const auto xml_utf8 = Utf8FromUtf16(*operation.product_hints_xml);
       if (!xml_utf8.has_value()) {
-        *error = L"The ProductHints XML encoding is invalid.";
+        SetOperationError(error, L"The ProductHints XML encoding is invalid.",
+                          operation);
         return std::nullopt;
       }
       const auto json = ContentDirectoryJson(
           json_path, *operation.content_path, error);
-      if (!json.has_value()) return std::nullopt;
+      if (!json.has_value()) {
+        AppendOperationIdentity(error, operation);
+        return std::nullopt;
+      }
       plan.file_changes.push_back(FileChange{xml_path, *xml_utf8});
       plan.file_changes.push_back(FileChange{json_path, *json});
       plan.registry_strings = {
@@ -1054,7 +1090,10 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
     } else if (operation.type == MutationType::kRelocate) {
       const auto json = ContentDirectoryJson(
           json_path, *operation.content_path, error);
-      if (!json.has_value()) return std::nullopt;
+      if (!json.has_value()) {
+        AppendOperationIdentity(error, operation);
+        return std::nullopt;
+      }
       plan.file_changes.push_back(FileChange{json_path, *json});
       plan.registry_strings = {
           {L"Name", operation.name},
@@ -1075,7 +1114,8 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
       const auto existing = file_targets.find(identity);
       if (existing != file_targets.end() &&
           (!removes || !existing->second)) {
-        *error = L"The mutation contains conflicting file targets.";
+        SetOperationError(error, L"The mutation contains conflicting file targets.",
+                          operation);
         return std::nullopt;
       }
       file_targets.emplace(identity, removes);
@@ -1089,7 +1129,9 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
       const auto existing = registry_targets.find(identity);
       if (existing != registry_targets.end() &&
           (!plan.remove_registry || !existing->second)) {
-        *error = L"The mutation contains conflicting registry targets.";
+        SetOperationError(
+            error, L"The mutation contains conflicting registry targets.",
+            operation);
         return std::nullopt;
       }
       registry_targets.emplace(identity, plan.remove_registry);
@@ -1406,13 +1448,18 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
       if (applied_files.insert(identity).second) {
         if (PathHasReparsePoint(ParentPath(change.path))) {
           success = false;
-          *error = L"A reparse point was rejected in a library metadata path.";
+          SetOperationError(
+              error,
+              L"A reparse point was rejected in a library metadata path.",
+              plan.operation);
           break;
         }
         FileBackup backup;
         if (!CaptureFileBackup(change.path, &backup)) {
           success = false;
-          *error = L"A library metadata backup could not be created.";
+          SetOperationError(error,
+                            L"A library metadata backup could not be created.",
+                            plan.operation);
           break;
         }
         file_backups.emplace_back(std::move(backup));
@@ -1424,7 +1471,9 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
           success = RemoveRegularFile(change.path);
         }
         if (!success) {
-          *error = L"A library metadata file could not be updated.";
+          SetOperationError(error,
+                            L"A library metadata file could not be updated.",
+                            plan.operation);
           break;
         }
       }
@@ -1443,13 +1492,18 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
         RegistryBackup backup;
         if (!CaptureRegistryBackup(view, plan.operation.reg_key, &backup)) {
           success = false;
-          *error = L"A Native Instruments registry backup could not be created.";
+          SetOperationError(
+              error,
+              L"A Native Instruments registry backup could not be created.",
+              plan.operation);
           break;
         }
         registry_backups.emplace_back(std::move(backup));
         if (!ApplyRegistryPlan(plan, view)) {
           success = false;
-          *error = L"The Native Instruments registry could not be updated.";
+          SetOperationError(
+              error, L"The Native Instruments registry could not be updated.",
+              plan.operation);
           break;
         }
       }

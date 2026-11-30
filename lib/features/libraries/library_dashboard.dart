@@ -952,25 +952,34 @@ class _LibraryActionController {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    context.l10n.tr(
-                      repair ? 'confirmRepairMessage' : 'confirmAddMessage',
-                    ),
+                    repair
+                        ? context.l10n.tr('confirmRepairMessage')
+                        : context.l10n.format('confirmAddMessage', {
+                            'count': candidates.length,
+                          }),
                   ),
                   const SizedBox(height: 12),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 260),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: candidates.length,
-                      itemBuilder: (context, index) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.album_outlined, size: 20),
-                        title: Text(candidates[index].metadata.name),
-                        subtitle: Text(
-                          candidates[index].contentPath,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    constraints: BoxConstraints(
+                      maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
+                          .clamp(200.0, 420.0)
+                          .toDouble(),
+                    ),
+                    child: Scrollbar(
+                      thumbVisibility: true,
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: candidates.length,
+                        itemBuilder: (context, index) => ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.album_outlined, size: 20),
+                          title: Text(candidates[index].metadata.name),
+                          subtitle: Text(
+                            candidates[index].contentPath,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                     ),

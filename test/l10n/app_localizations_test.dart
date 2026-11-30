@@ -79,7 +79,23 @@ void main() {
       ru.localizeError('Unsafe Kontakt registry key: PRJ_BAD KEY'),
       'Небезопасный ключ реестра Kontakt: PRJ_BAD KEY',
     );
+    expect(
+      ru.localizeError(
+        'The Kontakt library metadata is invalid. '
+        'Cinematic Keys (G:\\Lib_OK\\Cinematic\\Cinematic Keys)',
+      ),
+      'Некорректные метаданные библиотеки Kontakt: '
+      'Cinematic Keys (G:\\Lib_OK\\Cinematic\\Cinematic Keys)',
+    );
     expect(ru.localizeError('Something else'), 'Something else');
+  });
+
+  test('confirmAddMessage shows the candidate count', () {
+    const ru = AppLocalizations(Locale('ru'));
+    expect(
+      ru.format('confirmAddMessage', {'count': 12}),
+      'Следующие библиотеки (12) будут зарегистрированы в Kontakt:',
+    );
   });
 
   test('duplicateIdentityError formats field, value and paths', () {
