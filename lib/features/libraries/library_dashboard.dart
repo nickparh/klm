@@ -934,71 +934,79 @@ class _LibraryActionController {
     required bool repair,
     List<LibraryCandidateSkip> skipped = const [],
   }) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            icon: Icon(
-              repair ? Icons.build_outlined : Icons.library_add_outlined,
-            ),
-            title: Text(
-              context.l10n.tr(
-                repair ? 'confirmRepairTitle' : 'confirmAddTitle',
-              ),
-            ),
-            content: SizedBox(
-              width: 500,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    repair
-                        ? context.l10n.tr('confirmRepairMessage')
-                        : context.l10n.format('confirmAddMessage', {
-                            'count': candidates.length,
-                          }),
+    // The dialog sits outside any PrimaryScrollController, and the scrollbar
+    // reads its controller on every thumb press — without one the thumb is
+    // painted but silently not draggable. Share a controller with the list.
+    final scrollController = ScrollController();
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: Icon(
+            repair ? Icons.build_outlined : Icons.library_add_outlined,
+          ),
+          title: Text(
+            context.l10n.tr(repair ? 'confirmRepairTitle' : 'confirmAddTitle'),
+          ),
+          content: SizedBox(
+            width: 500,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  repair
+                      ? context.l10n.tr('confirmRepairMessage')
+                      : context.l10n.format('confirmAddMessage', {
+                          'count': candidates.length,
+                        }),
+                ),
+                const SizedBox(height: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
+                        .clamp(200.0, 420.0)
+                        .toDouble(),
                   ),
-                  const SizedBox(height: 12),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
-                          .clamp(200.0, 420.0)
-                          .toDouble(),
-                    ),
-                    child: Scrollbar(
-                      thumbVisibility: true,
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: candidates.length,
-                        itemBuilder: (context, index) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.album_outlined, size: 20),
-                          title: Text(candidates[index].metadata.name),
-                          subtitle: Text(
-                            candidates[index].contentPath,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                  child: Scrollbar(
+                    controller: scrollController,
+                    thumbVisibility: true,
+                    child: ListView.builder(
+                      controller: scrollController,
+                      shrinkWrap: true,
+                      itemCount: candidates.length,
+                      itemBuilder: (context, index) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.album_outlined, size: 20),
+                        title: Text(candidates[index].metadata.name),
+                        subtitle: Text(
+                          candidates[index].contentPath,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),
                   ),
-                  if (skipped.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      context.l10n.format('skippedFoldersSummary', {
-                        'count': skipped.length,
-                      }),
-                    ),
-                  ],
+                ),
+                if (skipped.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    context.l10n.format('skippedFoldersSummary', {
+                      'count': skipped.length,
+                    }),
+                  ),
                 ],
-              ),
+              ],
             ),
-            actions: _confirmationActions(context),
           ),
-        ) ??
-        false;
+          actions: _confirmationActions(context),
+        ),
+      );
+      return confirmed ?? false;
+    } finally {
+      scrollController.dispose();
+    }
   }
 
   List<Widget> _confirmationActions(
