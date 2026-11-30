@@ -1073,7 +1073,10 @@ class _LibraryActionController {
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.admin_panel_settings_outlined),
         title: title == null ? null : Text(title),
-        content: SizedBox(width: 440, child: Text(message)),
+        content: SizedBox(
+          width: 440,
+          child: Text(context.l10n.localizeError(message)),
+        ),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(context),

@@ -35,6 +35,68 @@ class AppLocalizations {
     return result;
   }
 
+  /// Known raw error texts produced by the scanner and platform layer,
+  /// mapped to translation keys so dialogs never show untranslated text.
+  static const _errorMessageKeys = <String, String>{
+    'None of the selected folders contain Kontakt library metadata.':
+        'err_no_metadata_in_selection',
+    'The selected folder does not exist.': 'err_folder_missing',
+    'Select a library folder rather than a drive root.': 'err_drive_root',
+    'The selected folder does not contain a .nicnt or *_info.nkx file.':
+        'err_no_nicnt',
+    'The selected folder does not contain Kontakt library metadata.':
+        'err_no_metadata',
+    'The selected folder does not contain valid Kontakt library metadata.':
+        'err_invalid_metadata',
+    'The selection contains duplicate RegKey or SNPID values.':
+        'err_duplicate_identity',
+    'The native Windows shell component is unavailable. Reinstall or update Kontakt Library Manager.':
+        'err_native_shell',
+    'The native Windows registry component is unavailable. Reinstall or update Kontakt Library Manager.':
+        'err_native_registry',
+    'The native Windows library helper is missing. Reinstall or update Kontakt Library Manager.':
+        'err_native_elevator',
+    'The classic Kontakt order is too large.': 'err_order_too_large',
+    'El respaldo de Settings.cfg está incompleto.': 'err_backup_incomplete',
+    'No se pudo convertir la ruta a un formato relativo.': 'err_relative_path',
+    'La librería debe estar en la misma unidad que Kontakt Portable.':
+        'err_same_drive',
+    'La ruta de Kontakt Portable no está configurada.':
+        'err_portable_unconfigured',
+  };
+
+  static const _errorMessagePrefixes = <String, String>{
+    'No se encontró la librería en ': 'err_library_not_found_in',
+    'No se encontró ': 'err_file_not_found',
+    'FileSystemException: El Explorador no pudo mostrar la ruta.':
+        'err_explorer_failed',
+  };
+
+  /// Translates known raw error messages; unknown text passes through.
+  String localizeError(String message) {
+    var text = message;
+    const formatPrefix = 'FormatException: ';
+    if (text.startsWith(formatPrefix)) {
+      text = text.substring(formatPrefix.length);
+    }
+    final key = _errorMessageKeys[text];
+    if (key != null) return tr(key);
+    for (final entry in _errorMessagePrefixes.entries) {
+      if (text.startsWith(entry.key)) {
+        return format(entry.value, {
+          'detail': text.substring(entry.key.length),
+        });
+      }
+    }
+    const invalidSuffix = ' inválido.';
+    if (text.endsWith(invalidSuffix)) {
+      return format('err_invalid_field', {
+        'field': text.substring(0, text.length - invalidSuffix.length),
+      });
+    }
+    return text;
+  }
+
   String get appTitle => tr('appTitle');
   String get library => tr('library');
   String get diagnostics => tr('diagnostics');
@@ -346,6 +408,36 @@ class AppLocalizations {
       'diagnostic_unsupported_platform_title': 'Unsupported platform',
       'diagnostic_unsupported_platform_message':
           'Inventory is only available on macOS and Windows.',
+      'err_no_metadata_in_selection':
+          'None of the selected folders contain Kontakt library metadata.',
+      'err_folder_missing': 'The selected folder does not exist.',
+      'err_drive_root': 'Select a library folder rather than a drive root.',
+      'err_no_nicnt':
+          'The selected folder does not contain a .nicnt or *_info.nkx file.',
+      'err_no_metadata':
+          'The selected folder does not contain Kontakt library metadata.',
+      'err_invalid_metadata':
+          'The selected folder does not contain valid Kontakt library metadata.',
+      'err_duplicate_identity':
+          'The selection contains duplicate RegKey or SNPID values.',
+      'err_native_shell':
+          'The native Windows shell component is unavailable. Reinstall or update Kontakt Library Manager.',
+      'err_native_registry':
+          'The native Windows registry component is unavailable. Reinstall or update Kontakt Library Manager.',
+      'err_native_elevator':
+          'The native Windows library helper is missing. Reinstall or update Kontakt Library Manager.',
+      'err_order_too_large': 'The classic Kontakt order is too large.',
+      'err_backup_incomplete': 'The Settings.cfg backup is incomplete.',
+      'err_relative_path':
+          'The path could not be converted to a relative format.',
+      'err_same_drive':
+          'The library must be on the same drive as Kontakt Portable.',
+      'err_portable_unconfigured':
+          'The Kontakt Portable path is not configured.',
+      'err_library_not_found_in': 'Library not found in {detail}',
+      'err_file_not_found': 'Not found: {detail}',
+      'err_explorer_failed': 'File Explorer could not open the path.{detail}',
+      'err_invalid_field': 'Invalid value: {field}',
     },
     'es': {
       'appTitle': 'Kontakt Library Manager',
@@ -1243,6 +1335,33 @@ class AppLocalizations {
       'diagnostic_unsupported_platform_title': 'Неподдерживаемая платформа',
       'diagnostic_unsupported_platform_message':
           'Список библиотек доступен только в macOS и Windows.',
+      'err_no_metadata_in_selection':
+          'Ни одна из выбранных папок не содержит метаданных библиотеки Kontakt.',
+      'err_folder_missing': 'Выбранная папка не существует.',
+      'err_drive_root': 'Выберите папку библиотеки, а не корень диска.',
+      'err_no_nicnt': 'В выбранной папке нет файла .nicnt или *_info.nkx.',
+      'err_no_metadata': 'В выбранной папке нет метаданных библиотеки Kontakt.',
+      'err_invalid_metadata':
+          'В выбранной папке нет корректных метаданных библиотеки Kontakt.',
+      'err_duplicate_identity':
+          'В выборке есть повторяющиеся значения RegKey или SNPID.',
+      'err_native_shell':
+          'Нативный компонент Windows (оболочка) недоступен. Переустановите или обновите Kontakt Library Manager.',
+      'err_native_registry':
+          'Нативный компонент Windows (реестр) недоступен. Переустановите или обновите Kontakt Library Manager.',
+      'err_native_elevator':
+          'Нативный компонент Windows (повышение прав) отсутствует. Переустановите или обновите Kontakt Library Manager.',
+      'err_order_too_large': 'Классический порядок Kontakt слишком велик.',
+      'err_backup_incomplete': 'Резервная копия Settings.cfg неполная.',
+      'err_relative_path':
+          'Не удалось преобразовать путь в относительный формат.',
+      'err_same_drive':
+          'Библиотека должна находиться на том же диске, что и Kontakt Portable.',
+      'err_portable_unconfigured': 'Путь к Kontakt Portable не настроен.',
+      'err_library_not_found_in': 'Библиотека не найдена в {detail}',
+      'err_file_not_found': 'Не найдено: {detail}',
+      'err_explorer_failed': 'Проводник не смог открыть путь.{detail}',
+      'err_invalid_field': 'Некорректное значение: {field}',
     },
   };
 }

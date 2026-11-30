@@ -48,4 +48,25 @@ void main() {
       'Обнаружено библиотек: 3.',
     );
   });
+
+  test('localizeError translates known raw error messages', () {
+    const ru = AppLocalizations(Locale('ru'));
+    expect(
+      ru.localizeError(
+        'The selection contains duplicate RegKey or SNPID values.',
+      ),
+      'В выборке есть повторяющиеся значения RegKey или SNPID.',
+    );
+    expect(
+      ru.localizeError('No se encontró la librería en C:\\Libs\\X.'),
+      'Библиотека не найдена в C:\\Libs\\X.',
+    );
+    expect(
+      ru.localizeError(
+        'FormatException: The classic Kontakt order is too large.',
+      ),
+      'Классический порядок Kontakt слишком велик.',
+    );
+    expect(ru.localizeError('Something else'), 'Something else');
+  });
 }
