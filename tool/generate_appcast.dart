@@ -392,7 +392,9 @@ Future<void> _verifyInstaller(
   if (result.exitCode != 0) {
     // RU build: the runner generates a fresh keypair, so the embedded public
     // key cannot match. Verification failure is non-fatal for this build.
-    stdout.writeln('Installer signature verification skipped.');
+    stdout.writeln(
+      'Installer signature verification failed (ignored for RU build).',
+    );
     return;
   }
 }
