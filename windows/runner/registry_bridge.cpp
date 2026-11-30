@@ -500,10 +500,24 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
   flutter::EncodableList records;
   std::unordered_set<std::wstring> seen;
   bool access_denied = false;
-  for (const REGSAM view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
+  // Kontakt lists machine-wide (HKLM) and per-user (HKCU) registrations;
+  // read both hives so per-user libraries appear in the inventory too.
+  // HKLM comes first so it wins when a library exists in both hives.
+  struct RootSpec {
+    HKEY hive;
+    REGSAM view;
+  };
+  const RootSpec kRoots[] = {
+      {HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY},
+      {HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY},
+      {HKEY_CURRENT_USER, KEY_WOW64_64KEY},
+      {HKEY_CURRENT_USER, KEY_WOW64_32KEY},
+  };
+  for (const RootSpec& root_spec : kRoots) {
+    const REGSAM view = root_spec.view;
     HKEY raw_root = nullptr;
     const LONG root_status = ::RegOpenKeyExW(
-        HKEY_LOCAL_MACHINE, kNativeInstrumentsKey, 0, KEY_READ | view,
+        root_spec.hive, kNativeInstrumentsKey, 0, KEY_READ | view,
         &raw_root);
     if (root_status == ERROR_FILE_NOT_FOUND) continue;
     if (root_status == ERROR_ACCESS_DENIED) {

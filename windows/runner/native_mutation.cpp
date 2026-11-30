@@ -1015,13 +1015,18 @@ std::optional<std::string> ContentDirectoryJson(
 }
 
 bool RegistryKeyExists(REGSAM view, const std::wstring& reg_key) {
-  HKEY raw_key = nullptr;
   const std::wstring path =
       std::wstring(kNativeInstrumentsKey) + L"\\" + reg_key;
-  const LONG status = ::RegOpenKeyExW(HKEY_LOCAL_MACHINE, path.c_str(), 0,
-                                      KEY_READ | view, &raw_key);
-  if (status == ERROR_SUCCESS) ::RegCloseKey(raw_key);
-  return status == ERROR_SUCCESS;
+  for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+    HKEY raw_key = nullptr;
+    const LONG status =
+        ::RegOpenKeyExW(hive, path.c_str(), 0, KEY_READ | view, &raw_key);
+    if (status == ERROR_SUCCESS) {
+      ::RegCloseKey(raw_key);
+      return true;
+    }
+  }
+  return false;
 }
 
 std::optional<std::vector<MutationPlan>> BuildPlans(
@@ -1295,21 +1300,23 @@ struct RegistryValueBackup {
 };
 
 struct RegistryBackup {
+  HKEY hive = HKEY_LOCAL_MACHINE;
   REGSAM view = 0;
   std::wstring reg_key;
   bool existed = false;
   std::vector<RegistryValueBackup> values;
 };
 
-bool CaptureRegistryBackup(REGSAM view, const std::wstring& reg_key,
+bool CaptureRegistryBackup(HKEY hive, REGSAM view, const std::wstring& reg_key,
                            RegistryBackup* backup) {
+  backup->hive = hive;
   backup->view = view;
   backup->reg_key = reg_key;
   const std::wstring path =
       std::wstring(kNativeInstrumentsKey) + L"\\" + reg_key;
   HKEY raw_key = nullptr;
-  const LONG open_status = ::RegOpenKeyExW(
-      HKEY_LOCAL_MACHINE, path.c_str(), 0, KEY_QUERY_VALUE | view, &raw_key);
+  const LONG open_status =
+      ::RegOpenKeyExW(hive, path.c_str(), 0, KEY_QUERY_VALUE | view, &raw_key);
   if (open_status == ERROR_FILE_NOT_FOUND) return true;
   if (open_status != ERROR_SUCCESS) return false;
   backup->existed = true;
@@ -1341,15 +1348,15 @@ bool CaptureRegistryBackup(REGSAM view, const std::wstring& reg_key,
 }
 
 ScopedRegistryKey OpenNativeInstrumentsRoot(REGSAM view, REGSAM access,
-                                             bool create) {
+                                             bool create,
+                                             HKEY hive = HKEY_LOCAL_MACHINE) {
   HKEY raw_key = nullptr;
   const LONG status = create
                           ? ::RegCreateKeyExW(
-                                HKEY_LOCAL_MACHINE, kNativeInstrumentsKey, 0,
-                                nullptr, REG_OPTION_NON_VOLATILE, access | view,
-                                nullptr, &raw_key, nullptr)
-                          : ::RegOpenKeyExW(HKEY_LOCAL_MACHINE,
-                                            kNativeInstrumentsKey, 0,
+                                hive, kNativeInstrumentsKey, 0, nullptr,
+                                REG_OPTION_NON_VOLATILE, access | view, nullptr,
+                                &raw_key, nullptr)
+                          : ::RegOpenKeyExW(hive, kNativeInstrumentsKey, 0,
                                             access | view, &raw_key);
   return status == ERROR_SUCCESS ? ScopedRegistryKey(raw_key)
                                  : ScopedRegistryKey();
@@ -1365,37 +1372,57 @@ bool SetRegistryString(HKEY key, const std::wstring& name,
 }
 
 bool ApplyRegistryPlan(const MutationPlan& plan, REGSAM view) {
-  ScopedRegistryKey root = OpenNativeInstrumentsRoot(
-      view, KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, true);
-  if (!root) return false;
   if (plan.remove_registry) {
-    const LONG status = ::RegDeleteTreeW(root.get(), plan.operation.reg_key.c_str());
-    return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
+    // Remove from both hives: a library may be registered per-user (HKCU),
+    // and leaving that copy behind keeps it visible in Kontakt.
+    bool failed = false;
+    for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+      ScopedRegistryKey root = OpenNativeInstrumentsRoot(
+          view, KEY_READ | KEY_WRITE | DELETE, true, hive);
+      if (!root) {
+        failed = true;
+        continue;
+      }
+      const LONG status =
+          ::RegDeleteTreeW(root.get(), plan.operation.reg_key.c_str());
+      if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) {
+        failed = true;
+      }
+    }
+    return !failed;
   }
-
-  HKEY raw_key = nullptr;
-  if (::RegCreateKeyExW(root.get(), plan.operation.reg_key.c_str(), 0, nullptr,
-                        REG_OPTION_NON_VOLATILE, KEY_READ | KEY_WRITE, nullptr,
-                        &raw_key, nullptr) != ERROR_SUCCESS) {
-    return false;
-  }
-  ScopedRegistryKey key(raw_key);
-  for (const RegistryStringValue& value : plan.registry_strings) {
-    if (!SetRegistryString(key.get(), value.name, value.value)) return false;
-  }
-  if (plan.has_visibility &&
-      ::RegSetValueExW(
-          key.get(), L"Visibility", 0, REG_DWORD,
-          reinterpret_cast<const BYTE*>(&plan.visibility),
-          sizeof(plan.visibility)) != ERROR_SUCCESS) {
-    return false;
+  // Write both hives so Kontakt reads the same fresh values whether the
+  // library was registered machine-wide or per-user.
+  for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+    ScopedRegistryKey root = OpenNativeInstrumentsRoot(
+        view, KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, true, hive);
+    if (!root) return false;
+    HKEY raw_key = nullptr;
+    if (::RegCreateKeyExW(root.get(), plan.operation.reg_key.c_str(), 0,
+                          nullptr, REG_OPTION_NON_VOLATILE,
+                          KEY_READ | KEY_WRITE, nullptr, &raw_key,
+                          nullptr) != ERROR_SUCCESS) {
+      return false;
+    }
+    ScopedRegistryKey key(raw_key);
+    for (const RegistryStringValue& value : plan.registry_strings) {
+      if (!SetRegistryString(key.get(), value.name, value.value)) return false;
+    }
+    if (plan.has_visibility &&
+        ::RegSetValueExW(
+            key.get(), L"Visibility", 0, REG_DWORD,
+            reinterpret_cast<const BYTE*>(&plan.visibility),
+            sizeof(plan.visibility)) != ERROR_SUCCESS) {
+      return false;
+    }
   }
   return true;
 }
 
 void RestoreRegistryBackup(const RegistryBackup& backup) {
   ScopedRegistryKey root = OpenNativeInstrumentsRoot(
-      backup.view, KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, true);
+      backup.view, KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, true,
+      backup.hive);
   if (!root) return;
   ::RegDeleteTreeW(root.get(), backup.reg_key.c_str());
   if (!backup.existed) return;
@@ -1489,8 +1516,17 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
       const std::wstring identity = std::to_wstring(view) + L"|" +
                                     Lower(plan.operation.reg_key);
       if (applied_registry.insert(identity).second) {
-        RegistryBackup backup;
-        if (!CaptureRegistryBackup(view, plan.operation.reg_key, &backup)) {
+        bool captured = true;
+        for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+          RegistryBackup backup;
+          if (!CaptureRegistryBackup(hive, view, plan.operation.reg_key,
+                                     &backup)) {
+            captured = false;
+            break;
+          }
+          registry_backups.emplace_back(std::move(backup));
+        }
+        if (!captured) {
           success = false;
           SetOperationError(
               error,
@@ -1498,7 +1534,6 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
               plan.operation);
           break;
         }
-        registry_backups.emplace_back(std::move(backup));
         if (!ApplyRegistryPlan(plan, view)) {
           success = false;
           SetOperationError(

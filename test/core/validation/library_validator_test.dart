@@ -50,29 +50,32 @@ void main() {
     expect(result.registeredForKontakt78, isTrue);
   });
 
-  test('acepta librerías cubiertas por NativeAccess.xml sin XML individual', () {
-    final library = KontaktLibrary(
-      id: 'official',
-      name: 'Official Kontakt Library',
-      regKey: 'Official Kontakt Library',
-      snpid: 'K54',
-      contentPath: Directory.systemTemp.path,
-      visibility: 3,
-      sources: {
-        RegistrationSource.nativeAccessCatalog,
-        RegistrationSource.preferences,
-        RegistrationSource.installedProducts,
-      },
-    );
+  test(
+    'acepta librerías cubiertas por NativeAccess.xml sin XML individual',
+    () {
+      final library = KontaktLibrary(
+        id: 'official',
+        name: 'Official Kontakt Library',
+        regKey: 'Official Kontakt Library',
+        snpid: 'K54',
+        contentPath: Directory.systemTemp.path,
+        visibility: 3,
+        sources: {
+          RegistrationSource.nativeAccessCatalog,
+          RegistrationSource.preferences,
+          RegistrationSource.installedProducts,
+        },
+      );
 
-    final result = validator.validate([library]).single;
+      final result = validator.validate([library]).single;
 
-    expect(result.issues, isEmpty);
-    expect(result.health, LibraryHealth.healthy);
-    expect(result.hasServiceCenter, isFalse);
-    expect(result.hasNativeAccessCatalog, isTrue);
-    expect(result.registeredForKontakt78, isTrue);
-  });
+      expect(result.issues, isEmpty);
+      expect(result.health, LibraryHealth.healthy);
+      expect(result.hasServiceCenter, isFalse);
+      expect(result.hasNativeAccessCatalog, isTrue);
+      expect(result.registeredForKontakt78, isTrue);
+    },
+  );
 
   test('marca problemas si faltan el XML individual y NativeAccess.xml', () {
     final library = KontaktLibrary(
