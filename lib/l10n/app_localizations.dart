@@ -274,6 +274,14 @@ class AppLocalizations {
       'batchRepairSummary':
           '{matched} matched, {unmatched} unmatched, {ambiguous} ambiguous.',
       'matchedRepairs': 'Ready to repair',
+      'batchRepairDuplicateWarning':
+          'Warning: {count} matched records share the same content path or '
+          'SNPID. Repair will not remove this conflict.',
+      'repairRemainingTitle':
+          'Repair completed, but some libraries still need attention',
+      'repairRemainingAdvice':
+          'Duplicate paths or SNPIDs cannot be resolved by repair: remove '
+          'one of the conflicting records.',
       'unmatchedLibraries': 'No matching folder',
       'ambiguousLibraries': 'Ambiguous matches',
       'selectVisible': 'Select visible',
@@ -1256,6 +1264,14 @@ class AppLocalizations {
       'batchRepairSummary':
           'Совпало: {matched}, без совпадения: {unmatched}, неоднозначных: {ambiguous}.',
       'matchedRepairs': 'Готовы к исправлению',
+      'batchRepairDuplicateWarning':
+          'Внимание: {count} сопоставленных записей делят один путь или '
+          'SNPID. Исправление не устранит этот конфликт.',
+      'repairRemainingTitle':
+          'Исправление выполнено, но библиотеки всё ещё требуют внимания',
+      'repairRemainingAdvice':
+          'Дубликаты путей или SNPID не устраняются исправлением: удалите '
+          'одну из конфликтующих записей.',
       'unmatchedLibraries': 'Нет подходящей папки',
       'ambiguousLibraries': 'Неоднозначные совпадения',
       'selectVisible': 'Выбрать видимые',

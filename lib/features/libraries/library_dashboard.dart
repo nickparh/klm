@@ -673,6 +673,9 @@ class _LibraryActionController {
       await runMutation(
         context,
         () => controller.upsertCandidates([candidate], repair: true),
+        onSuccess: () => _showRemainingRepairIssues(context, [
+          LibraryRepairMatch(library: library, candidate: candidate),
+        ]),
       );
     } catch (error) {
       if (context.mounted) await _showMutationError(context, error);
@@ -690,6 +693,7 @@ class _LibraryActionController {
       );
       if (scan.candidates.isEmpty || !context.mounted) return;
       final preview = controller.previewRepairs(libraries, scan.candidates);
+      final duplicateMatches = _duplicateRepairMatches(preview.matches);
       final confirmed =
           await showDialog<bool>(
             context: context,
@@ -711,6 +715,17 @@ class _LibraryActionController {
                           'ambiguous': preview.ambiguousLibraries.length,
                         }),
                       ),
+                      if (duplicateMatches.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          context.l10n.format('batchRepairDuplicateWarning', {
+                            'count': duplicateMatches.length,
+                          }),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
                       if (scan.skipped.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(
@@ -784,7 +799,7 @@ class _LibraryActionController {
           repair: true,
         );
         controller.clearSelection();
-      });
+      }, onSuccess: () => _showRemainingRepairIssues(context, preview.matches));
     } catch (error) {
       if (context.mounted) await _showMutationError(context, error);
     }
@@ -1030,8 +1045,9 @@ class _LibraryActionController {
 
   Future<void> runMutation(
     BuildContext context,
-    Future<void> Function() operation,
-  ) async {
+    Future<void> Function() operation, {
+    VoidCallback? onSuccess,
+  }) async {
     try {
       await operation();
       if (!context.mounted) return;
@@ -1049,9 +1065,98 @@ class _LibraryActionController {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.l10n.tr('operationComplete'))),
       );
+      if (onSuccess != null && context.mounted) onSuccess();
     } catch (error) {
       if (context.mounted) await _showMutationError(context, error);
     }
+  }
+
+  /// Shows issues that survived a repair, so "operation complete" never
+  /// hides a library that still needs attention.
+  void _showRemainingRepairIssues(
+    BuildContext context,
+    List<LibraryRepairMatch> matches,
+  ) {
+    final libraries =
+        controller.snapshot?.libraries ?? const <KontaktLibrary>[];
+    final lines = <String>[];
+    for (final match in matches) {
+      KontaktLibrary? refreshed;
+      for (final library in libraries) {
+        final sameId = library.id == match.library.id;
+        final regKey = match.library.regKey?.trim() ?? '';
+        final sameRegKey =
+            regKey.isNotEmpty && library.regKey?.trim() == regKey;
+        if (sameId || sameRegKey) {
+          refreshed = library;
+          break;
+        }
+      }
+      if (refreshed == null || refreshed.health == LibraryHealth.healthy) {
+        continue;
+      }
+      final issues = refreshed.issues
+          .where((issue) => issue.severity != IssueSeverity.information)
+          .map((issue) => context.l10n.issueMessage(issue.code, issue.message))
+          .join(' ');
+      if (issues.isEmpty) continue;
+      lines.add('${refreshed.name}: $issues');
+    }
+    if (lines.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.error_outline_rounded),
+        title: Text(context.l10n.tr('repairRemainingTitle')),
+        content: SizedBox(
+          width: 520,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 380),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final line in lines) ...[
+                  Text(line),
+                  const SizedBox(height: 8),
+                ],
+                const SizedBox(height: 4),
+                Text(context.l10n.tr('repairRemainingAdvice')),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.tr('close')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Matches whose content path or SNPID collides with another match —
+  /// a conflict repair cannot resolve.
+  Set<LibraryRepairMatch> _duplicateRepairMatches(
+    List<LibraryRepairMatch> matches,
+  ) {
+    final duplicates = <LibraryRepairMatch>{};
+    final byPath = <String, List<LibraryRepairMatch>>{};
+    final bySnpid = <String, List<LibraryRepairMatch>>{};
+    for (final match in matches) {
+      final path = match.candidate.contentPath.trim().toLowerCase();
+      if (path.isNotEmpty) {
+        byPath.putIfAbsent(path, () => []).add(match);
+      }
+      final snpid = match.candidate.metadata.snpid.trim().toLowerCase();
+      if (snpid.isNotEmpty) {
+        bySnpid.putIfAbsent(snpid, () => []).add(match);
+      }
+    }
+    for (final group in [...byPath.values, ...bySnpid.values]) {
+      if (group.length > 1) duplicates.addAll(group);
+    }
+    return duplicates;
   }
 
   Future<void> _showMutationError(BuildContext context, Object error) {

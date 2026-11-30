@@ -98,6 +98,17 @@ void main() {
     );
   });
 
+  test('batchRepairDuplicateWarning counts conflicting matches', () {
+    const ru = AppLocalizations(Locale('ru'));
+    expect(
+      ru.format('batchRepairDuplicateWarning', {'count': 2}),
+      'Внимание: 2 сопоставленных записей делят один путь или SNPID. '
+      'Исправление не устранит этот конфликт.',
+    );
+    expect(ru.tr('repairRemainingTitle'), isNotEmpty);
+    expect(ru.tr('repairRemainingAdvice'), isNotEmpty);
+  });
+
   test('duplicateIdentityError formats field, value and paths', () {
     const ru = AppLocalizations(Locale('ru'));
     expect(
