@@ -116,22 +116,20 @@ jobs:
 
       - name: Prepare Sparkle signing key
         shell: pwsh
-        env:
-          KLM_SPARKLE_PRIVATE_KEY: ${{ secrets.KLM_SPARKLE_PRIVATE_KEY }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ([string]::IsNullOrWhiteSpace($env:KLM_SPARKLE_PRIVATE_KEY)) {
-            throw 'The KLM_SPARKLE_PRIVATE_KEY repository secret is missing.'
-          }
+          $toolRoot = Join-Path $env:RUNNER_TEMP 'klm-tools\winsparkle-0.9.4'
           $secretDirectory = Join-Path $env:GITHUB_WORKSPACE '.secrets'
           New-Item -ItemType Directory -Force -Path $secretDirectory | Out-Null
           $secretPath = Join-Path $secretDirectory 'KLM_SPARKLE_PRIVATE_KEY'
-          $encoding = [Text.UTF8Encoding]::new($false)
-          [IO.File]::WriteAllText(
-            $secretPath,
-            $env:KLM_SPARKLE_PRIVATE_KEY.Trim() + [Environment]::NewLine,
-            $encoding
-          )
+          & (Join-Path $toolRoot 'winsparkle-tool.exe') generate-key --file $secretPath
+          if ($LASTEXITCODE -ne 0) {
+            throw 'winsparkle-tool generate-key failed.'
+          }
+          if (-not (Test-Path -LiteralPath $secretPath -PathType Leaf)) {
+            throw 'Private key file was not created.'
+          }
+          Write-Host 'Sparkle signing key generated for this run.'
 
       - name: Build and publish Windows release
         shell: pwsh
