@@ -69,4 +69,23 @@ void main() {
     );
     expect(ru.localizeError('Something else'), 'Something else');
   });
+
+  test('duplicateIdentityError formats field, value and paths', () {
+    const ru = AppLocalizations(Locale('ru'));
+    expect(
+      ru.duplicateIdentityError(
+        field: 'RegKey',
+        value: 'Duplicate',
+        paths: ['D:\\Libs\\A', 'D:\\Libs\\B'],
+      ),
+      'Дубликат RegKey «Duplicate» найден в разных папках:\n'
+      'D:\\Libs\\A\nD:\\Libs\\B',
+    );
+
+    const en = AppLocalizations(Locale('en'));
+    expect(
+      en.duplicateIdentityError(field: 'SNPID', value: 'abc', paths: ['X']),
+      'Duplicate SNPID value "abc" was found in different folders:\nX',
+    );
+  });
 }

@@ -7,6 +7,7 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 import 'package:kontakt_library_manager/features/libraries/library_inventory_controller.dart';
+import 'package:kontakt_library_manager/features/mutations/library_candidate_scanner.dart';
 import 'package:kontakt_library_manager/l10n/app_localizations.dart';
 import 'package:kontakt_library_manager/l10n/locale_controller.dart';
 import 'package:kontakt_library_manager/platform/app_update_platform.dart';
@@ -1058,6 +1059,17 @@ class _LibraryActionController {
         context,
         error.message ?? context.l10n.tr('operation_mutation_error_title'),
         title: context.l10n.tr('operation_mutation_error_title'),
+      );
+    }
+    if (error is LibraryCandidateException &&
+        error.conflictingPaths.isNotEmpty) {
+      return _showMessage(
+        context,
+        context.l10n.duplicateIdentityError(
+          field: error.conflictField ?? 'RegKey',
+          value: error.conflictValue ?? '',
+          paths: error.conflictingPaths,
+        ),
       );
     }
     return _showMessage(context, error.toString());

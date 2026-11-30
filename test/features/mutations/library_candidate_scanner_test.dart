@@ -126,9 +126,27 @@ void main() {
     await File('${first.path}/First.nicnt').writeAsString(xml);
     await File('${second.path}/Second.nicnt').writeAsString(xml);
 
+    LibraryCandidateException? caught;
+    try {
+      await scanner.scanDirectories([first.path, second.path]);
+    } on LibraryCandidateException catch (error) {
+      caught = error;
+    }
+
+    expect(caught, isNotNull, reason: 'duplicate batch must be rejected');
+    final exception = caught!;
     expect(
-      () => scanner.scanDirectories([first.path, second.path]),
-      throwsA(isA<LibraryCandidateException>()),
+      exception.message,
+      'The selection contains duplicate RegKey or SNPID values.',
+    );
+    expect(exception.conflictField, 'RegKey');
+    expect(exception.conflictValue, 'Duplicate');
+    expect(
+      exception.conflictingPaths,
+      unorderedEquals([
+        await first.resolveSymbolicLinks(),
+        await second.resolveSymbolicLinks(),
+      ]),
     );
   });
 

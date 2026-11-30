@@ -5,9 +5,20 @@ import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 
 class LibraryCandidateException implements Exception {
-  const LibraryCandidateException(this.message);
+  const LibraryCandidateException(
+    this.message, {
+    this.conflictField,
+    this.conflictValue,
+    this.conflictingPaths = const [],
+  });
 
   final String message;
+
+  /// Set for cross-folder identity duplicates: which identity field collided
+  /// ('RegKey' or 'SNPID'), its original value, and the conflicting folders.
+  final String? conflictField;
+  final String? conflictValue;
+  final List<String> conflictingPaths;
 
   @override
   String toString() => message;
@@ -295,8 +306,18 @@ class LibraryCandidateScanner {
         if (existingIdentityPath == path || existingSnpidPath == path) {
           continue;
         }
-        throw const LibraryCandidateException(
+        final identityConflict = existingIdentityPath != null;
+        throw LibraryCandidateException(
           'The selection contains duplicate RegKey or SNPID values.',
+          conflictField: identityConflict ? 'RegKey' : 'SNPID',
+          conflictValue: identityConflict
+              ? candidate.metadata.regKey.trim()
+              : candidate.metadata.snpid.trim(),
+          conflictingPaths: <String>{
+            ?existingIdentityPath,
+            ?existingSnpidPath,
+            path,
+          }.toList(),
         );
       }
       identityPaths[identity] = path;

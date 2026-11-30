@@ -97,6 +97,20 @@ class AppLocalizations {
     return text;
   }
 
+  /// Dialog text for cross-folder identity duplicates: which value repeats
+  /// and in which folders.
+  String duplicateIdentityError({
+    required String field,
+    required String value,
+    required List<String> paths,
+  }) {
+    return format('err_duplicate_identity_paths', {
+      'field': field,
+      'value': value,
+      'paths': paths.join('\n'),
+    });
+  }
+
   String get appTitle => tr('appTitle');
   String get library => tr('library');
   String get diagnostics => tr('diagnostics');
@@ -420,6 +434,8 @@ class AppLocalizations {
           'The selected folder does not contain valid Kontakt library metadata.',
       'err_duplicate_identity':
           'The selection contains duplicate RegKey or SNPID values.',
+      'err_duplicate_identity_paths':
+          'Duplicate {field} value "{value}" was found in different folders:\n{paths}',
       'err_native_shell':
           'The native Windows shell component is unavailable. Reinstall or update Kontakt Library Manager.',
       'err_native_registry':
@@ -1345,6 +1361,8 @@ class AppLocalizations {
           'В выбранной папке нет корректных метаданных библиотеки Kontakt.',
       'err_duplicate_identity':
           'В выборке есть повторяющиеся значения RegKey или SNPID.',
+      'err_duplicate_identity_paths':
+          'Дубликат {field} «{value}» найден в разных папках:\n{paths}',
       'err_native_shell':
           'Нативный компонент Windows (оболочка) недоступен. Переустановите или обновите Kontakt Library Manager.',
       'err_native_registry':
