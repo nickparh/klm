@@ -5,7 +5,8 @@ enum AppLanguage {
   english(Locale('en')),
   spanish(Locale('es')),
   portugueseBrazil(Locale('pt', 'BR')),
-  chineseSimplified(Locale('zh'));
+  chineseSimplified(Locale('zh')),
+  russian(Locale('ru'));
 
   const AppLanguage(this.locale);
 
@@ -16,6 +17,7 @@ enum AppLanguage {
       'es' => AppLanguage.spanish,
       'pt_BR' => AppLanguage.portugueseBrazil,
       'zh' => AppLanguage.chineseSimplified,
+      'ru' => AppLanguage.russian,
       _ => AppLanguage.english,
     };
   }
@@ -25,6 +27,7 @@ enum AppLanguage {
     AppLanguage.spanish => 'es',
     AppLanguage.portugueseBrazil => 'pt_BR',
     AppLanguage.chineseSimplified => 'zh',
+    AppLanguage.russian => 'ru',
   };
 
   String get nativeName => switch (this) {
@@ -32,6 +35,7 @@ enum AppLanguage {
     AppLanguage.spanish => 'Español',
     AppLanguage.portugueseBrazil => 'Português (Brasil)',
     AppLanguage.chineseSimplified => '简体中文',
+    AppLanguage.russian => 'Русский',
   };
 }
 

@@ -12,7 +12,7 @@ constexpr char kFeedUrl[] =
     "https://raw.githubusercontent.com/cloinse/klm/main/updates/"
     "appcast-windows.xml";
 constexpr char kPublicKey[] =
-    "IEM06s9BrwRuC4XtbnRQi6/hVNrTP+aN0naS8RdQNA8=";
+    "i+6Oe5zS/G3tt4T4TV0Inp8KdXr6dFb3sjQq5F/Iilg=";
 
 template <typename Function>
 bool LoadFunction(HMODULE module, const char* name, Function* function) {

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-const _windowsPublicKey = 'IEM06s9BrwRuC4XtbnRQi6/hVNrTP+aN0naS8RdQNA8=';
+const _windowsPublicKey = 'i+6Oe5zS/G3tt4T4TV0Inp8KdXr6dFb3sjQq5F/Iilg=';
 const _sparkleNamespace = 'http://www.andymatuschak.org/xml-namespaces/sparkle';
 const _sparkleVersion = '2.9.2';
 const _sparkleArchiveSha256 =

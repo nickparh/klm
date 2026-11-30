@@ -35,4 +35,17 @@ void main() {
     expect(restored.locale.languageCode, 'zh');
     expect(restored.locale.countryCode, isNull);
   });
+
+  test('persists Russian selection', () async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = await LocaleController.load();
+
+    await controller.setLanguage(AppLanguage.russian);
+    final restored = await LocaleController.load();
+
+    expect(restored.language, AppLanguage.russian);
+    expect(restored.locale.languageCode, 'ru');
+    expect(restored.locale.countryCode, isNull);
+    expect(restored.language.nativeName, 'Русский');
+  });
 }

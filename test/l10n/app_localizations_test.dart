@@ -1,0 +1,51 @@
+import 'dart:io';
+import 'dart:ui' show Locale;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kontakt_library_manager/l10n/app_localizations.dart';
+
+Set<String> _keysOf(String source, String language) {
+  final start = source.indexOf("\n    '$language': {");
+  expect(start, greaterThanOrEqualTo(0), reason: "missing '$language' block");
+  final end = source.indexOf('\n    },', start);
+  final block = source.substring(start, end < 0 ? source.length : end);
+  return RegExp(
+    r"^\s{6}'([^']+)':",
+    multiLine: true,
+  ).allMatches(block).map((match) => match.group(1)!).toSet();
+}
+
+void main() {
+  test('every locale exposes the full key set', () {
+    final source = File('lib/l10n/app_localizations.dart').readAsStringSync();
+    final english = _keysOf(source, 'en');
+    expect(english, isNotEmpty);
+
+    // The Russian localization must be complete: no silent English fallbacks.
+    expect(
+      _keysOf(source, 'ru'),
+      containsAll(english),
+      reason: "'ru' is missing keys present in 'en'",
+    );
+
+    // Other locales predate this check and may fall back to English for a
+    // few diagnostic messages; they only need a non-empty block.
+    for (final language in ['es', 'pt', 'zh']) {
+      expect(
+        _keysOf(source, language),
+        isNotEmpty,
+        reason: "missing '$language' block",
+      );
+    }
+  });
+
+  test('Russian locale is wired into supported locales', () {
+    expect(AppLocalizations.supportedLocales, contains(const Locale('ru')));
+    expect(const AppLocalizations(Locale('ru')).settings, 'Настройки');
+    expect(const AppLocalizations(Locale('ru')).tr('language_ru'), 'Русский');
+    expect(
+      const AppLocalizations(Locale('ru')).inventorySummary(3),
+      'Обнаружено библиотек: 3.',
+    );
+  });
+}

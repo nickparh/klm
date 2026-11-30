@@ -11,6 +11,7 @@ class AppLocalizations {
     Locale('es'),
     Locale('pt', 'BR'),
     Locale('zh'),
+    Locale('ru'),
   ];
 
   static const LocalizationsDelegate<AppLocalizations> delegate =
@@ -217,6 +218,7 @@ class AppLocalizations {
       'language_es': 'Spanish',
       'language_pt_BR': 'Portuguese (Brazil)',
       'language_zh': 'Chinese (Simplified)',
+      'language_ru': 'Russian',
       'themeSection': 'Appearance',
       'themeDescription': 'Choose the app theme or follow the system.',
       'theme_system': 'System',
@@ -463,6 +465,7 @@ class AppLocalizations {
       'language_es': 'Español',
       'language_pt_BR': 'Portugués (Brasil)',
       'language_zh': 'Chino (simplificado)',
+      'language_ru': 'Ruso',
       'themeSection': 'Apariencia',
       'themeDescription':
           'Elige el tema de la aplicación o usa el del sistema.',
@@ -714,6 +717,7 @@ class AppLocalizations {
       'language_es': 'Espanhol',
       'language_pt_BR': 'Português (Brasil)',
       'language_zh': 'Chinês (simplificado)',
+      'language_ru': 'Russo',
       'themeSection': 'Aparência',
       'themeDescription': 'Escolha o tema do aplicativo ou use o do sistema.',
       'theme_system': 'Sistema',
@@ -916,6 +920,7 @@ class AppLocalizations {
       'language_es': '西班牙语',
       'language_pt_BR': '葡萄牙语（巴西）',
       'language_zh': '简体中文',
+      'language_ru': '俄语',
       'themeSection': '外观',
       'themeDescription': '选择应用主题或跟随系统。',
       'theme_system': '系统',
@@ -968,8 +973,7 @@ class AppLocalizations {
       'operation_helper_enabled_title': '管理员组件可用',
       'operation_classic_order_saved_title': '已保存经典顺序',
       'operation_classic_order_error_title': '无法保存经典顺序',
-      'issue_missing_product_hints':
-          '缺少独立 XML，且 NativeAccess.xml 中未列出该音色库。',
+      'issue_missing_product_hints': '缺少独立 XML，且 NativeAccess.xml 中未列出该音色库。',
       'issue_missing_legacy_registration': '缺少 Kontakt 经典浏览器所需的注册。',
       'issue_missing_installed_product': '缺少 Kontakt 7/8 清单。',
       'issue_hidden_in_kontakt':
@@ -993,6 +997,252 @@ class AppLocalizations {
           '清单读取 XML 和 JSON。在装有 Kontakt 的 Windows 机器上验证后，注册表视图将被启用。',
       'diagnostic_unsupported_platform_title': '不支持的平台',
       'diagnostic_unsupported_platform_message': '清单仅在 macOS 和 Windows 上可用。',
+    },
+    'ru': {
+      'appTitle': 'Kontakt Library Manager',
+      'library': 'Библиотека',
+      'diagnostics': 'Диагностика',
+      'activity': 'Активность',
+      'settings': 'Настройки',
+      'inventoryTitle': 'Установленные библиотеки',
+      'refresh': 'Обновить',
+      'addLibrary': 'Добавить библиотеку',
+      'addAction': 'Добавить',
+      'repairAction': 'Исправить',
+      'removeAction': 'Удалить',
+      'saveAction': 'Сохранить',
+      'addMultipleLibraries': 'Добавить несколько библиотек',
+      'confirm': 'Подтвердить',
+      'cancel': 'Отмена',
+      'confirmAddTitle': 'Подтверждение регистрации',
+      'confirmRepairTitle': 'Подтверждение исправления',
+      'confirmRelocateTitle': 'Подтверждение перемещения',
+      'confirmRemoveTitle': 'Удалить записи библиотеки?',
+      'confirmRemoveMultipleTitle': 'Удалить {count} записей библиотеки?',
+      'confirmAddMessage':
+          'Следующие библиотеки будут зарегистрированы в Kontakt:',
+      'skippedFoldersSummary':
+          'Пропущено {count} папок без метаданных библиотеки Kontakt.',
+      'candidateAmbiguous':
+          'В выбранной папке содержится более одной подходящей библиотеки.',
+      'confirmRepairMessage':
+          'Записи XML, настроек и installed_products будут перестроены.',
+      'confirmRelocateMessage':
+          'Зарегистрированный путь к контенту будет изменён на:',
+      'confirmRemoveMessage':
+          'Записи Service Center, настроек и installed_products будут удалены безвозвратно.',
+      'contentWillRemain':
+          'Инструменты, сэмплы и папка библиотеки удалены не будут.',
+      'candidateMismatch': 'Выбранная папка принадлежит другой библиотеке.',
+      'alreadyRegistered':
+          'Эта библиотека уже зарегистрирована. Используйте «Исправить».',
+      'operationComplete': 'Операция успешно завершена.',
+      'removeSelected': 'Удалить выбранные ({count})',
+      'repairSelected': 'Исправить выбранные ({count})',
+      'confirmBatchRepairTitle': 'Подтверждение массового исправления',
+      'batchRepairSummary':
+          'Совпало: {matched}, без совпадения: {unmatched}, неоднозначных: {ambiguous}.',
+      'matchedRepairs': 'Готовы к исправлению',
+      'unmatchedLibraries': 'Нет подходящей папки',
+      'ambiguousLibraries': 'Неоднозначные совпадения',
+      'selectVisible': 'Выбрать видимые',
+      'clearSelection': 'Снять выделение',
+      'helperApprovalTitle': 'Требуется согласование администратора',
+      'helperApprovalMessage':
+          'Разовый компонент администратора недоступен. Переустановите приложение и повторите операцию.',
+      'helperUnsupportedMessage':
+          'Разовые операции администратора недоступны в этой системе.',
+      'close': 'Закрыть',
+      'inventoryReadError': 'Не удалось прочитать список библиотек',
+      'retry': 'Повторить',
+      'noMatches': 'Ничего не найдено',
+      'noLibraries': 'Библиотеки не обнаружены',
+      'noMatchesMessage': 'Попробуйте другой запрос или сбросьте фильтры.',
+      'noLibrariesMessage':
+          'Добавьте библиотеку в KLM или зарегистрируйте её в Kontakt, затем обновите список.',
+      'helperPendingTitle': 'Компонент администратора недоступен',
+      'helperPendingMessage':
+          'Список библиотек доступен в безопасном режиме только для чтения. Изменения записей выполняются разовым встроенным компонентом и не требуют фонового доступа.',
+      'understood': 'Понятно',
+      'total': 'Всего',
+      'healthy': 'Исправны',
+      'needsAttention': 'Требуют внимания',
+      'offline': 'Офлайн',
+      'searchHint': 'Поиск по имени, пути или SNPID…',
+      'all': 'Все',
+      'withWarnings': 'С предупреждениями',
+      'sort': 'Сортировка',
+      'customOrder': 'Пользовательский порядок',
+      'dragToReorder': 'Перетащите, чтобы переместить эту библиотеку',
+      'dragToReorderSelected':
+          'Перетащите, чтобы переместить выбранные библиотеки вместе',
+      'saveChanges': 'Сохранить изменения',
+      'classicOrderSaved': 'Классический порядок Kontakt сохранён.',
+      'classicOrderSaveFailed': 'Не удалось сохранить порядок',
+      'classicOrderNeedsRepair': 'Классическому порядку требуется исправление',
+      'recordsRemovedOrderWarning':
+          'Выбранные записи удалены, но классический порядок обновить не удалось. {reason}',
+      'closeKontaktBeforeOrderSave':
+          'Перед сохранением порядка закройте Kontakt и все DAW, использующие Kontakt.',
+      'name': 'Имя',
+      'status': 'Статус',
+      'path': 'Путь',
+      'unknownContentPath': 'Путь к контенту неизвестен',
+      'actions': 'Действия',
+      'showInFolder': 'Показать в папке',
+      'viewDiagnostics': 'Просмотр диагностики',
+      'repairRecords': 'Исправить записи',
+      'relocateLibrary': 'Переместить библиотеку',
+      'removeRecords': 'Удалить записи',
+      'healthHealthy': 'Исправна',
+      'healthIncomplete': 'Неполная',
+      'healthErrors': 'Есть ошибки',
+      'diagnosticsEyebrow': 'СОСТОЯНИЕ СИСТЕМЫ',
+      'diagnosticsTitle': 'Диагностика',
+      'diagnosticsSubtitle': 'Неполные записи, отсутствующие пути и дубликаты.',
+      'allGood': 'Всё в порядке',
+      'allGoodMessage': 'Проблем в списке библиотек не обнаружено.',
+      'activityEyebrow': 'ЛОКАЛЬНЫЙ ЖУРНАЛ',
+      'activityTitle': 'Активность',
+      'activitySubtitle': 'Операции и ошибки текущего сеанса.',
+      'noActivity': 'Активности пока нет',
+      'noActivityMessage': 'Операции появятся здесь.',
+      'settingsTitle': 'Настройки',
+      'languageSection': 'Язык интерфейса',
+      'languageDescription': 'Изменения применяются сразу и сохраняются.',
+      'language_en': 'Английский',
+      'language_es': 'Испанский',
+      'language_pt_BR': 'Португальский (Бразилия)',
+      'language_zh': 'Китайский (упрощённый)',
+      'language_ru': 'Русский',
+      'themeSection': 'Оформление',
+      'themeDescription': 'Выберите тему приложения или следуйте системной.',
+      'theme_system': 'Системная',
+      'theme_light': 'Светлая',
+      'theme_dark': 'Тёмная',
+      'portableSection': 'Kontakt Portable',
+      'portableDescription':
+          'Использовать только библиотеки, зарегистрированные выбранной портативной копией.',
+      'portableEnable': 'Использовать библиотеки Kontakt Portable',
+      'portableChoosePath': 'Выбрать портативную папку',
+      'portableInvalidPath': 'В выбранной папке нет UserData/Settings.cfg.',
+      'updatesSection': 'Обновления приложения',
+      'updatesDescription':
+          'Обновления проверяются только пока приложение открыто.',
+      'updatesDescriptionWithVersion':
+          'Версия {version}. Обновления проверяются только пока приложение открыто.',
+      'checkForUpdates': 'Проверить сейчас',
+      'updateAvailable': 'Доступно обновление',
+      'updateAvailableMessage':
+          'Доступна версия Kontakt Library Manager {version} (у вас {currentVersion}).',
+      'releaseNotes': 'Что нового',
+      'downloadAndInstall': 'Установить обновление',
+      'upToDate': 'У вас последняя версия!',
+      'upToDateMessage':
+          'Версия {version} — самая новая доступная версия Kontakt Library Manager.',
+      'updatesUnavailable': 'Служба обновлений недоступна.',
+      'feedbackSection': 'Обратная связь',
+      'feedbackDescription':
+          'Сообщите разработчику о проблеме, предложении или вопросе.',
+      'sendFeedback': 'Отправить сообщение',
+      'feedbackDialogTitle': 'Отправить сообщение',
+      'feedbackType': 'Тип',
+      'feedbackTypeBug': 'Проблема',
+      'feedbackTypeSuggestion': 'Предложение',
+      'feedbackTypeQuestion': 'Вопрос',
+      'feedbackMessage': 'Сообщение',
+      'feedbackMessageHint': 'Опишите, что произошло или что стоит улучшить.',
+      'feedbackEmailOptional': 'Эл. почта (необязательно)',
+      'feedbackIncludeTechnicalInfo': 'Включить техническую информацию',
+      'feedbackTechnicalInfoDescription':
+          'Только версия приложения, платформа и язык.',
+      'feedbackMissingMessage': 'Напишите сообщение перед отправкой.',
+      'submitFeedback': 'Отправить',
+      'feedbackSent': 'Сообщение успешно отправлено.',
+      'feedbackFailed': 'Не удалось отправить сообщение.',
+      'inventorySummary': 'Обнаружено библиотек: {count}.',
+      'operation_inventory_updated_title': 'Список библиотек обновлён',
+      'operation_inventory_error_title': 'Ошибка списка библиотек',
+      'operation_folder_opened_title': 'Папка открыта',
+      'operation_folder_error_title': 'Не удалось открыть папку',
+      'operation_library_added_title': 'Библиотека добавлена',
+      'operation_library_repaired_title': 'Библиотека исправлена',
+      'operation_library_relocated_title': 'Библиотека перемещена',
+      'operation_library_removed_title': 'Записи библиотеки удалены',
+      'operation_mutation_error_title': 'Операция не выполнена',
+      'operation_helper_enabled_title': 'Компонент администратора доступен',
+      'operation_classic_order_saved_title': 'Классический порядок сохранён',
+      'operation_classic_order_error_title':
+          'Не удалось сохранить классический порядок',
+      'issue_missing_product_hints':
+          'Отдельный XML библиотеки отсутствует, и библиотека не указана в NativeAccess.xml.',
+      'issue_missing_legacy_registration':
+          'Отсутствует классическая регистрация Kontakt.',
+      'issue_missing_installed_product': 'Отсутствует манифест Kontakt 7/8.',
+      'issue_hidden_in_kontakt':
+          'Kontakt скрывает эту библиотеку (видимость={visibility}). Исправьте её записи, чтобы отобразить её.',
+      'issue_missing_content_path': 'Не удалось определить путь к контенту.',
+      'issue_content_offline': 'Путь не существует или диск отключён.',
+      'issue_content_permission_denied':
+          'Система не позволила KLM проверить путь к контенту.',
+      'issue_content_unavailable':
+          'Не удалось временно проверить путь к контенту.',
+      'issue_duplicate_snpid': 'Этот же SNPID используется другой библиотекой.',
+      'issue_duplicate_path': 'Путь назначен более чем одной библиотеке.',
+      'issueKontakt6Incompatible':
+          'Метаданные требуют Kontakt {version} или более новой версии.',
+      'diagnostic_service_center_missing_title': 'Service Center не найден',
+      'diagnostic_service_center_missing_message':
+          'Общая папка Service Center не существует.',
+      'diagnostic_installed_products_missing_title':
+          'Современный каталог не найден',
+      'diagnostic_installed_products_missing_message':
+          'installed_products для Kontakt 7/8 не существует.',
+      'diagnostic_invalid_json_title': 'Нечитаемый JSON',
+      'diagnostic_invalid_json_message': 'Не удалось прочитать манифест.',
+      'diagnostic_windows_service_center_permission_denied_title':
+          'Нет доступа к Service Center',
+      'diagnostic_windows_service_center_permission_denied_message':
+          'Windows не позволила KLM прочитать папку Service Center.',
+      'diagnostic_windows_service_center_unavailable_title':
+          'Service Center недоступен',
+      'diagnostic_windows_service_center_unavailable_message':
+          'Windows не удалось получить список файлов папки Service Center.',
+      'diagnostic_windows_service_center_file_permission_denied_title':
+          'Нет доступа к файлу Service Center',
+      'diagnostic_windows_service_center_file_permission_denied_message':
+          'Windows не позволила KLM прочитать файл Service Center.',
+      'diagnostic_windows_service_center_file_unavailable_title':
+          'Файл Service Center недоступен',
+      'diagnostic_windows_service_center_file_unavailable_message':
+          'Windows не удалось прочитать файл Service Center.',
+      'diagnostic_windows_installed_products_permission_denied_title':
+          'Нет доступа к installed_products',
+      'diagnostic_windows_installed_products_permission_denied_message':
+          'Windows не позволила KLM прочитать папку installed_products.',
+      'diagnostic_windows_installed_products_unavailable_title':
+          'installed_products недоступен',
+      'diagnostic_windows_installed_products_unavailable_message':
+          'Windows не удалось получить список файлов папки installed_products.',
+      'diagnostic_windows_installed_products_file_permission_denied_title':
+          'Нет доступа к файлу installed_products',
+      'diagnostic_windows_installed_products_file_permission_denied_message':
+          'Windows не позволила KLM прочитать файл installed_products.',
+      'diagnostic_windows_installed_products_file_unavailable_title':
+          'Файл installed_products недоступен',
+      'diagnostic_windows_installed_products_file_unavailable_message':
+          'Windows не удалось прочитать файл installed_products.',
+      'diagnostic_windows_registry_access_denied_title':
+          'Нет доступа к реестру Windows',
+      'diagnostic_windows_registry_access_denied_message':
+          'Windows не позволила KLM прочитать реестр Native Instruments.',
+      'diagnostic_windows_registry_pending_title':
+          'Проверка реестра Windows ожидается',
+      'diagnostic_windows_registry_pending_message':
+          'Список читает XML и JSON. Представления реестра будут включены после проверки на компьютере Windows с Kontakt.',
+      'diagnostic_unsupported_platform_title': 'Неподдерживаемая платформа',
+      'diagnostic_unsupported_platform_message':
+          'Список библиотек доступен только в macOS и Windows.',
     },
   };
 }
