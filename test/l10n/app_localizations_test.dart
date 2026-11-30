@@ -67,6 +67,18 @@ void main() {
       ),
       'Классический порядок Kontakt слишком велик.',
     );
+    expect(
+      ru.localizeError('The Kontakt library metadata is invalid.'),
+      'Некорректные метаданные библиотеки Kontakt.',
+    );
+    expect(
+      ru.localizeError('The mutation contains conflicting registry targets.'),
+      'Операция содержит конфликтующие назначения в реестре.',
+    );
+    expect(
+      ru.localizeError('Unsafe Kontakt registry key: PRJ_BAD KEY'),
+      'Небезопасный ключ реестра Kontakt: PRJ_BAD KEY',
+    );
     expect(ru.localizeError('Something else'), 'Something else');
   });
 

@@ -63,6 +63,49 @@ class AppLocalizations {
         'err_same_drive',
     'La ruta de Kontakt Portable no está configurada.':
         'err_portable_unconfigured',
+    'The Kontakt library metadata is invalid.': 'err_kontakt_metadata_invalid',
+    'The library metadata is invalid.': 'err_library_metadata_invalid',
+    'The library name or registry key is invalid.':
+        'err_name_or_regkey_invalid',
+    'The Kontakt content directory is invalid or does not exist.':
+        'err_content_dir_invalid',
+    'The ProductHints XML encoding is invalid.':
+        'err_producthints_encoding_invalid',
+    'A reparse point was rejected in a library metadata path.':
+        'err_reparse_rejected',
+    'A library metadata file could not be updated.':
+        'err_metadata_update_failed',
+    'A library metadata backup could not be created.':
+        'err_metadata_backup_failed',
+    'A Native Instruments registry backup could not be created.':
+        'err_ni_registry_backup_failed',
+    'The Native Instruments registry could not be updated.':
+        'err_ni_registry_update_failed',
+    'The Windows library locations could not be resolved.':
+        'err_windows_locations_unresolved',
+    'The existing installed_products JSON could not be backed up.':
+        'err_installed_products_backup_failed',
+    'The existing installed_products JSON could not be read.':
+        'err_installed_products_read_failed',
+    'The existing installed_products JSON is invalid or unsupported.':
+        'err_installed_products_invalid',
+    'The installed_products JSON target is not a regular file.':
+        'err_installed_products_not_file',
+    'The mutation contains conflicting file targets.':
+        'err_conflicting_file_targets',
+    'The mutation contains conflicting registry targets.':
+        'err_conflicting_registry_targets',
+    'The Windows XML validator could not be initialized.':
+        'err_xml_validator_init_failed',
+    'The native mutation failed.': 'err_native_mutation_failed',
+    'The native mutation request checksum does not match.':
+        'err_checksum_mismatch',
+    'The native mutation request is invalid.': 'err_native_request_invalid',
+    'The native mutation request is missing or too large.':
+        'err_native_request_missing',
+    'The Windows helper operation was cancelled or failed.':
+        'err_helper_cancelled',
+    'The Windows helper returned no response.': 'err_helper_no_response',
   };
 
   static const _errorMessagePrefixes = <String, String>{
@@ -70,6 +113,7 @@ class AppLocalizations {
     'No se encontró ': 'err_file_not_found',
     'FileSystemException: El Explorador no pudo mostrar la ruta.':
         'err_explorer_failed',
+    'Unsafe Kontakt registry key: ': 'err_unsafe_registry_key',
   };
 
   /// Translates known raw error messages; unknown text passes through.
@@ -436,6 +480,51 @@ class AppLocalizations {
           'The selection contains duplicate RegKey or SNPID values.',
       'err_duplicate_identity_paths':
           'Duplicate {field} value "{value}" was found in different folders:\n{paths}',
+      'err_kontakt_metadata_invalid':
+          'The Kontakt library metadata is invalid.',
+      'err_library_metadata_invalid': 'The library metadata is invalid.',
+      'err_name_or_regkey_invalid':
+          'The library name or registry key is invalid.',
+      'err_content_dir_invalid':
+          'The Kontakt content directory is invalid or does not exist.',
+      'err_producthints_encoding_invalid':
+          'The ProductHints XML encoding is invalid.',
+      'err_reparse_rejected':
+          'A reparse point was rejected in a library metadata path.',
+      'err_metadata_update_failed':
+          'A library metadata file could not be updated.',
+      'err_metadata_backup_failed':
+          'A library metadata backup could not be created.',
+      'err_ni_registry_backup_failed':
+          'A Native Instruments registry backup could not be created.',
+      'err_ni_registry_update_failed':
+          'The Native Instruments registry could not be updated.',
+      'err_windows_locations_unresolved':
+          'The Windows library locations could not be resolved.',
+      'err_installed_products_backup_failed':
+          'The existing installed_products JSON could not be backed up.',
+      'err_installed_products_read_failed':
+          'The existing installed_products JSON could not be read.',
+      'err_installed_products_invalid':
+          'The existing installed_products JSON is invalid or unsupported.',
+      'err_installed_products_not_file':
+          'The installed_products JSON target is not a regular file.',
+      'err_conflicting_file_targets':
+          'The mutation contains conflicting file targets.',
+      'err_conflicting_registry_targets':
+          'The mutation contains conflicting registry targets.',
+      'err_xml_validator_init_failed':
+          'The Windows XML validator could not be initialized.',
+      'err_native_mutation_failed': 'The native mutation failed.',
+      'err_checksum_mismatch':
+          'The native mutation request checksum does not match.',
+      'err_native_request_invalid': 'The native mutation request is invalid.',
+      'err_native_request_missing':
+          'The native mutation request is missing or too large.',
+      'err_helper_cancelled':
+          'The Windows helper operation was cancelled or failed.',
+      'err_helper_no_response': 'The Windows helper returned no response.',
+      'err_unsafe_registry_key': 'Unsafe Kontakt registry key: {detail}',
       'err_native_shell':
           'The native Windows shell component is unavailable. Reinstall or update Kontakt Library Manager.',
       'err_native_registry':
@@ -1363,6 +1452,52 @@ class AppLocalizations {
           'В выборке есть повторяющиеся значения RegKey или SNPID.',
       'err_duplicate_identity_paths':
           'Дубликат {field} «{value}» найден в разных папках:\n{paths}',
+      'err_kontakt_metadata_invalid':
+          'Некорректные метаданные библиотеки Kontakt.',
+      'err_library_metadata_invalid': 'Некорректные метаданные библиотеки.',
+      'err_name_or_regkey_invalid':
+          'Некорректное имя библиотеки или ключ реестра.',
+      'err_content_dir_invalid':
+          'Каталог контента Kontakt недоступен или не существует.',
+      'err_producthints_encoding_invalid':
+          'Некорректная кодировка XML ProductHints.',
+      'err_reparse_rejected':
+          'Reparse-точка в пути к метаданным библиотеки отклонена.',
+      'err_metadata_update_failed':
+          'Не удалось обновить файл метаданных библиотеки.',
+      'err_metadata_backup_failed':
+          'Не удалось создать резервную копию метаданных библиотеки.',
+      'err_ni_registry_backup_failed':
+          'Не удалось создать резервную копию реестра Native Instruments.',
+      'err_ni_registry_update_failed':
+          'Не удалось обновить реестр Native Instruments.',
+      'err_windows_locations_unresolved':
+          'Не удалось определить расположения библиотек Windows.',
+      'err_installed_products_backup_failed':
+          'Не удалось создать резервную копию installed_products JSON.',
+      'err_installed_products_read_failed':
+          'Не удалось прочитать существующий installed_products JSON.',
+      'err_installed_products_invalid':
+          'Существующий installed_products JSON некорректен или не '
+          'поддерживается.',
+      'err_installed_products_not_file':
+          'Целевой файл installed_products JSON не является обычным файлом.',
+      'err_conflicting_file_targets':
+          'Операция содержит конфликтующие назначения файлов.',
+      'err_conflicting_registry_targets':
+          'Операция содержит конфликтующие назначения в реестре.',
+      'err_xml_validator_init_failed':
+          'Не удалось инициализировать XML-валидатор Windows.',
+      'err_native_mutation_failed': 'Нативная операция завершилась с ошибкой.',
+      'err_checksum_mismatch':
+          'Контрольная сумма нативного запроса не совпадает.',
+      'err_native_request_invalid': 'Нативный запрос некорректен.',
+      'err_native_request_missing':
+          'Нативный запрос отсутствует или слишком велик.',
+      'err_helper_cancelled':
+          'Операция Windows-помощника отменена или завершилась с ошибкой.',
+      'err_helper_no_response': 'Windows-помощник не вернул ответ.',
+      'err_unsafe_registry_key': 'Небезопасный ключ реестра Kontakt: {detail}',
       'err_native_shell':
           'Нативный компонент Windows (оболочка) недоступен. Переустановите или обновите Kontakt Library Manager.',
       'err_native_registry':
