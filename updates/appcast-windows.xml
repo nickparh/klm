@@ -4,18 +4,18 @@
     <title>Kontakt Library Manager - Windows</title>
     <item>
       <title>0.3.4</title>
-      <pubDate>Tue, 01 Dec 2026 09:47:09 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 10:23:55 GMT</pubDate>
       <sparkle:version>27</sparkle:version>
       <sparkle:shortVersionString>0.3.4</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>10.0</sparkle:minimumSystemVersion>
       <description sparkle:format="plain-text"><![CDATA[- Fixed Show in Folder on Windows so it opens the library folder, including paths that contain spaces.]]></description>
       <enclosure
         url="https://github.com/cloinse/klm/releases/download/v0.3.4/klm-windows-v0.3.4.exe"
-        length="14183723"
+        length="14184701"
         type="application/octet-stream"
         sparkle:os="windows-x64"
         sparkle:installerArguments="/SILENT /SP- /NOICONS /NORESTART"
-        sparkle:edSignature="K6KG2xpji/FCVo7/e/HPhxJ7Nz+rMSlQgG03dmr49Ht/B72F1VD1GH95A5rahaqg1j+HSMA4krD+mvRwrYfJCQ=="
+        sparkle:edSignature="CZBnbojAF2WiaDsWakt96f7VynjeLLABhnmVQfHRuKyr3v7Ut6JlFxUny5xVwIQzWSvHjqkRWy8U+UVthUaeAA=="
       />
     </item>
   </channel>
