@@ -2186,6 +2186,7 @@ class _LibraryCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: colors.secondaryText, fontSize: 11),
                 ),
+                ..._attentionLine(context),
                 if (compact) ...[
                   const SizedBox(height: 9),
                   Wrap(
@@ -2268,6 +2269,51 @@ class _LibraryCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// The most important warning or error for this library, so a card in the
+  /// "needs attention" filter states its reason without opening diagnostics.
+  /// The path line already covers a missing content path, so that issue is
+  /// not repeated here. Hovering lists every reason.
+  List<Widget> _attentionLine(BuildContext context) {
+    final issues = library.issues
+        .where(
+          (issue) =>
+              issue.severity != IssueSeverity.information &&
+              !(issue.code == 'missing_content_path' &&
+                  (library.contentPath == null ||
+                      library.contentPath!.isEmpty)),
+        )
+        .toList(growable: false);
+    if (issues.isEmpty) return const <Widget>[];
+    final ordered = issues.toList()
+      ..sort(
+        (left, right) => right.severity.index.compareTo(left.severity.index),
+      );
+    String textOf(LibraryIssue issue) => context.l10n.issueMessage(
+      issue.code,
+      issue.message,
+      version: library.minimumKontaktVersion,
+      visibility: library.visibility,
+    );
+    final primary = ordered.first;
+    return <Widget>[
+      const SizedBox(height: 2),
+      Tooltip(
+        message: ordered.map(textOf).join('\n'),
+        child: Text(
+          textOf(primary),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: primary.severity == IssueSeverity.error
+                ? const Color(0xFFFF806E)
+                : const Color(0xFFFFB56B),
+            fontSize: 11,
+          ),
+        ),
+      ),
+    ];
   }
 }
 
