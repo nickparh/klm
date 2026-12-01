@@ -526,16 +526,26 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       final isExcluded = _intersects(excludedIdentities, identities);
       if (isExcluded) continue;
       if (!isKnownLibrary) {
-        final hasSnpidAndPath =
-            snpid?.trim().isNotEmpty == true &&
-            contentPath?.trim().isNotEmpty == true;
-        if (!hasSnpidAndPath) {
-          if (contentPath?.trim().isNotEmpty != true) continue;
+        // A registry key alone is a registration Kontakt shows in its
+        // library list even when the content folder is gone ("Library not
+        // found"). Keep such orphan registrations instead of hiding them:
+        // they are visible with an issue and can be removed from KLM.
+        final hasSnpid = snpid?.trim().isNotEmpty == true;
+        final hasPath = contentPath?.trim().isNotEmpty == true;
+        if (!hasSnpid && hasPath) {
           final metadata = await _candidateScanner.readKontaktLibraryMetadata(
             contentPath!.trim(),
           );
-          if (metadata == null) continue;
-          snpid = metadata.snpid;
+          if (metadata != null) snpid = metadata.snpid;
+        }
+        final recoveredSnpid = snpid?.trim().isNotEmpty == true;
+        final hasLibraryMarkers =
+            _intValue(record['visibility']) != null ||
+            _intValue(record['userListIndex']) != null;
+        final orphanRegistration =
+            hasPath && !_looksLikeApplicationContentPath(contentPath!);
+        if (!recoveredSnpid && !hasLibraryMarkers && !orphanRegistration) {
+          continue;
         }
       }
       knownIdentities.addAll(_identities(name, regKey, snpid));
@@ -558,6 +568,27 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         .map((value) => value.trim().toLowerCase())
         .where((value) => value.isNotEmpty)
         .toSet();
+  }
+
+  /// Content paths under the OS install directories belong to applications
+  /// (Kontakt itself, Guitar Rig, Native Access), not to sample libraries,
+  /// so a key pointing there without SNPID or list markers is not a library
+  /// registration.
+  bool _looksLikeApplicationContentPath(String path) {
+    final normalized = path.trim().toLowerCase();
+    final prefixes = <String>[
+      Platform.environment['PROGRAMFILES'] ?? r'C:\Program Files',
+      Platform.environment['PROGRAMFILES(X86)'] ?? r'C:\Program Files (x86)',
+      Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData',
+    ];
+    for (final prefix in prefixes) {
+      final clean = prefix.trim().toLowerCase();
+      if (clean.isEmpty) continue;
+      if (normalized == clean || normalized.startsWith('$clean\\')) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void _addIdentities(

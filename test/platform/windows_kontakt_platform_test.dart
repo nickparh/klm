@@ -188,6 +188,78 @@ void main() {
     },
   );
 
+  test('keeps registry libraries whose content folder is missing', () async {
+    const channel = MethodChannel(
+      'com.juanayala.kontaktLibraryManager/windows_registry',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final root = await Directory.systemTemp.createTemp('klm-windows-orphan-');
+    addTearDown(() => root.delete(recursive: true));
+    final serviceCenter = await Directory('${root.path}/service').create();
+    final installed = await Directory('${root.path}/installed').create();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return <Map<String, Object?>>[
+        <String, Object?>{
+          'name': 'Deep Solo Violin',
+          'regKey': 'Deep Solo Violin',
+          'contentPath': '${root.path}/missing-content',
+        },
+      ];
+    });
+
+    final snapshot = await WindowsKontaktPlatform(
+      serviceCenterPath: serviceCenter.path,
+      installedProductsPath: installed.path,
+    ).scanLibraries();
+
+    expect(snapshot.libraries.map((library) => library.name), [
+      'Deep Solo Violin',
+    ]);
+    expect(
+      snapshot.libraries.single.contentPath,
+      '${root.path}/missing-content',
+    );
+    expect(
+      snapshot.libraries.single.sources,
+      contains(RegistrationSource.windowsRegistry),
+    );
+  });
+
+  test('skips application registry keys without library markers', () async {
+    const channel = MethodChannel(
+      'com.juanayala.kontaktLibraryManager/windows_registry',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final root = await Directory.systemTemp.createTemp('klm-windows-app-key-');
+    addTearDown(() => root.delete(recursive: true));
+    final serviceCenter = await Directory('${root.path}/service').create();
+    final installed = await Directory('${root.path}/installed').create();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return <Map<String, Object?>>[
+        <String, Object?>{
+          'name': 'Kontakt 8',
+          'regKey': 'Kontakt 8',
+          'contentPath':
+              r'C:\Program Files\Common Files\Native Instruments\Kontakt 8',
+        },
+        <String, Object?>{'name': 'Native Access', 'regKey': 'Native Access'},
+      ];
+    });
+
+    final snapshot = await WindowsKontaktPlatform(
+      serviceCenterPath: serviceCenter.path,
+      installedProductsPath: installed.path,
+    ).scanLibraries();
+
+    expect(snapshot.libraries, isEmpty);
+  });
+
   test(
     'standard inventory prefers the native Windows registry bridge',
     () async {
