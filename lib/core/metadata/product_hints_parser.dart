@@ -122,6 +122,7 @@ class ProductHintsParser {
     String? minimumVersion;
     final applications = <String>{};
     for (final application in product.findAllElements('Application')) {
+      if (_isInsideNestedProductBlock(application, stopAt: product)) continue;
       final applicationName = application.innerText.trim().toLowerCase();
       if (applicationName.isNotEmpty) applications.add(applicationName);
       if (applicationName == 'kontakt') {
@@ -148,8 +149,33 @@ class ProductHintsParser {
   }
 
   String _value(XmlElement parent, String name) {
-    final elements = parent.findAllElements(name);
-    return elements.isEmpty ? '' : elements.first.innerText.trim();
+    for (final child in parent.childElements) {
+      if (child.name.local == name) return child.innerText.trim();
+    }
+    for (final element in parent.findAllElements(name)) {
+      if (_isInsideNestedProductBlock(element, stopAt: parent)) continue;
+      return element.innerText.trim();
+    }
+    return '';
+  }
+
+  bool _isInsideNestedProductBlock(
+    XmlElement element, {
+    required XmlElement stopAt,
+  }) {
+    XmlNode? cursor = element.parent;
+    while (cursor != null && !identical(cursor, stopAt)) {
+      if (cursor is XmlElement) {
+        final tag = cursor.name.local.toLowerCase();
+        if (tag == 'factorylibrary' ||
+            tag == 'flavour' ||
+            tag == 'productfamily') {
+          return true;
+        }
+      }
+      cursor = cursor.parent;
+    }
+    return false;
   }
 
   String _productSpecificValue(XmlElement product, String name) {

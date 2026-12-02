@@ -127,4 +127,28 @@ void main() {
       'Duplicate SNPID value "abc" was found in different folders:\nX',
     );
   });
+
+  test('formats catalog SNPID mismatch and collision issues in Russian', () {
+    const ru = AppLocalizations(Locale('ru'));
+    expect(
+      ru.issueMessage(
+        'catalog_snpid_mismatch',
+        'fallback',
+        snpid: '174',
+        catalogSnpid: 'P66',
+      ),
+      'SNPID «174» конфликтует с NativeAccess.xml (ожидается «P66» — Kontakt '
+      'скрывает библиотеку).',
+    );
+    expect(
+      ru.issueMessage(
+        'catalog_snpid_collision',
+        'fallback',
+        snpid: '175',
+        catalogConflictOwner: 'Guitar Rig 3',
+      ),
+      'SNPID «175» уже занят в NativeAccess.xml продуктом «Guitar Rig 3» — '
+      'Kontakt может скрывать библиотеку.',
+    );
+  });
 }

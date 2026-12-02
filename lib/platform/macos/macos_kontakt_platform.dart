@@ -130,7 +130,7 @@ class MacOSKontaktPlatform implements KontaktPlatform {
             excludedIdentities,
             metadata.name,
             metadata.regKey,
-            metadata.snpid,
+            null,
           );
           continue;
         }
@@ -175,6 +175,10 @@ class MacOSKontaktPlatform implements KontaktPlatform {
         final name = _stem(entity.path);
         final regKey = _stringValue(object, const ['RegKey', 'regKey']);
         var snpid = _stringValue(object, const ['SNPID', 'snpid']);
+        if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+            KontaktLibrary.isKontaktEngineIdentity(regKey)) {
+          continue;
+        }
         final contentPath = posixContentPath(
           _stringValue(object, const [
             'ContentDir',
@@ -259,6 +263,10 @@ class MacOSKontaktPlatform implements KontaktPlatform {
         var snpid = _stringValue(object, const ['SNPID', 'snpid']);
         if (name == null) continue;
         final regKey = _stringValue(object, const ['RegKey', 'regKey']) ?? name;
+        if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+            KontaktLibrary.isKontaktEngineIdentity(regKey)) {
+          continue;
+        }
         final contentPath = posixContentPath(
           _stringValue(object, const ['ContentDir', 'contentDir']),
         );

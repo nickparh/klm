@@ -85,4 +85,68 @@ void main() {
     expect(applied.snpid, 'K54');
     expect(applied.minimumKontaktVersion, '6.7.0');
   });
+
+  test('flags custom SNPID mismatch against NativeAccess.xml catalog', () {
+    final catalog = NativeAccessCatalog.parse('''
+<ProductHints>
+  <Product>
+    <Name>Sultan Strings</Name>
+    <RegKey>Sultan Strings</RegKey>
+    <SNPID>P66</SNPID>
+    <Type>Content</Type>
+    <Relevance><Application>Kontakt</Application></Relevance>
+  </Product>
+  <Product>
+    <Name>Guitar Rig 3</Name>
+    <RegKey>Guitar Rig 3</RegKey>
+    <SNPID>175176177</SNPID>
+    <Type>App</Type>
+  </Product>
+</ProductHints>
+''');
+    const mismatched = KontaktLibrary(
+      id: 'sultan-strings',
+      name: 'Sultan Strings',
+      regKey: 'Sultan Strings',
+      snpid: '174',
+      sources: {
+        RegistrationSource.serviceCenter,
+        RegistrationSource.windowsRegistry,
+      },
+    );
+    const colliding = KontaktLibrary(
+      id: 'custom-drums',
+      name: 'Custom Open Drums',
+      regKey: 'Custom Open Drums',
+      snpid: '175',
+      sources: {
+        RegistrationSource.serviceCenter,
+        RegistrationSource.windowsRegistry,
+      },
+    );
+    const openKontakt = KontaktLibrary(
+      id: 'elements-kepler',
+      name: 'Elements Kepler',
+      regKey: 'Elements Kepler',
+      snpid: '111',
+      sources: {
+        RegistrationSource.serviceCenter,
+        RegistrationSource.windowsRegistry,
+      },
+    );
+
+    final results = catalog.applyTo(const [mismatched, colliding, openKontakt]);
+
+    expect(results[0].catalogSnpid, 'P66');
+    expect(
+      results[0].issues.map((issue) => issue.code),
+      contains('catalog_snpid_mismatch'),
+    );
+    expect(results[1].catalogConflictOwner, 'Guitar Rig 3');
+    expect(
+      results[1].issues.map((issue) => issue.code),
+      contains('catalog_snpid_collision'),
+    );
+    expect(results[2].issues, isEmpty);
+  });
 }

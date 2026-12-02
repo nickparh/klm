@@ -634,6 +634,121 @@ void main() {
     expect(shellBridge, contains('call.method_name() != "revealInExplorer"'));
     expect(window, contains('ShellBridge'));
   });
+
+  test(
+    'excludes Kontakt 8 application entries even with SNPID or list index',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'Kontakt 8',
+            'regKey': 'Kontakt 8',
+            'subKey': 'Kontakt 8',
+            'snpid': 'KT8KP8',
+            'userListIndex': 1,
+          },
+        ];
+      });
+
+      final root = await Directory.systemTemp.createTemp('klm-kontakt8-app-');
+      addTearDown(() => root.delete(recursive: true));
+      final serviceCenter = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      await File('${serviceCenter.path}/NativeAccess.xml').writeAsString('''
+<ProductHints>
+  <Product>
+    <Name>Kontakt 8</Name>
+    <Type>App</Type>
+    <RegKey>Kontakt 8</RegKey>
+    <SNPID>KT8KP8</SNPID>
+    <Icon>kontakt</Icon>
+  </Product>
+</ProductHints>
+''');
+
+      final snapshot = await WindowsKontaktPlatform(
+        serviceCenterPath: serviceCenter.path,
+        installedProductsPath: installed.path,
+      ).scanLibraries();
+
+      expect(snapshot.libraries, isEmpty);
+    },
+  );
+
+  test(
+    'expands removal payloads for mismatched registry subkeys and file stems',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final root = await Directory.systemTemp.createTemp('klm-remove-aliases-');
+      addTearDown(() => root.delete(recursive: true));
+      final serviceCenter = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/kepler').create();
+
+      await File('${serviceCenter.path}/Elements - Kepler.xml').writeAsString(
+        '''
+<ProductHints><Product>
+  <Name>Elements Kepler</Name>
+  <RegKey>Elements Kepler</RegKey>
+  <SNPID>111</SNPID>
+  <Type>Content</Type>
+</Product></ProductHints>
+''',
+      );
+      await File(
+        '${installed.path}/Elements - Kepler [Zero-G].json',
+      ).writeAsString(
+        jsonEncode({'RegKey': 'Elements Kepler', 'ContentDir': content.path}),
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'Elements Kepler',
+            'regKey': 'Elements Kepler',
+            'subKey': 'Elements - Kepler',
+            'snpid': '111',
+            'contentPath': content.path,
+            'visibility': 3,
+          },
+        ];
+      });
+
+      final platform = WindowsKontaktPlatform(
+        serviceCenterPath: serviceCenter.path,
+        installedProductsPath: installed.path,
+      );
+      final snapshot = await platform.scanLibraries();
+
+      expect(snapshot.libraries, hasLength(1));
+      final payloads = platform.removePayloadsForTesting(
+        snapshot.libraries.single,
+      );
+      expect(
+        payloads.map((item) => item['name']),
+        containsAll(<String>[
+          'Elements Kepler',
+          'Elements - Kepler',
+          'Elements - Kepler [Zero-G]',
+        ]),
+      );
+      expect(
+        payloads.map((item) => item['regKey']),
+        containsAll(<String>['Elements Kepler', 'Elements - Kepler']),
+      );
+    },
+  );
 }
 
 String _source(String path) =>

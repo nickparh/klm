@@ -106,6 +106,8 @@ class AppLocalizations {
     'The Windows helper operation was cancelled or failed.':
         'err_helper_cancelled',
     'The Windows helper returned no response.': 'err_helper_no_response',
+    'Close Kontakt and any DAW using Kontakt before saving the classic library order.':
+        'closeKontaktBeforeOrderSave',
   };
 
   static const _errorMessagePrefixes = <String, String>{
@@ -193,12 +195,31 @@ class AppLocalizations {
     String fallback, {
     String? version,
     int? visibility,
+    String? snpid,
+    String? catalogSnpid,
+    String? catalogConflictOwner,
   }) {
     if (code == 'kontakt6_incompatible' && version != null) {
       return minimumVersion(version);
     }
     if (code == 'hidden_in_kontakt' && visibility != null) {
       return format('issue_hidden_in_kontakt', {'visibility': visibility});
+    }
+    if (code == 'catalog_snpid_mismatch' &&
+        snpid != null &&
+        catalogSnpid != null) {
+      return format('issue_catalog_snpid_mismatch', {
+        'snpid': snpid,
+        'expected': catalogSnpid,
+      });
+    }
+    if (code == 'catalog_snpid_collision' &&
+        snpid != null &&
+        catalogConflictOwner != null) {
+      return format('issue_catalog_snpid_collision', {
+        'snpid': snpid,
+        'owner': catalogConflictOwner,
+      });
     }
     final key = 'issue_$code';
     final translated = tr(key);
@@ -427,6 +448,12 @@ class AppLocalizations {
       'issue_content_unavailable':
           'The content path could not be verified temporarily.',
       'issue_duplicate_snpid': 'Another library uses the same SNPID.',
+      'issue_catalog_snpid_mismatch':
+          'SNPID "{snpid}" conflicts with NativeAccess.xml (expected '
+          '"{expected}" — Kontakt hides this library).',
+      'issue_catalog_snpid_collision':
+          'SNPID "{snpid}" is already reserved in NativeAccess.xml by '
+          '"{owner}" — Kontakt may hide this library.',
       'issue_duplicate_path': 'The path is assigned to more than one library.',
       'issueKontakt6Incompatible':
           'The metadata requires Kontakt {version} or later.',
@@ -765,6 +792,12 @@ class AppLocalizations {
       'issue_content_unavailable':
           'La ruta del contenido no pudo verificarse temporalmente.',
       'issue_duplicate_snpid': 'Otra librería utiliza el mismo SNPID.',
+      'issue_catalog_snpid_mismatch':
+          'El SNPID "{snpid}" entra en conflicto con NativeAccess.xml (se '
+          'esperaba "{expected}" — Kontakt oculta esta librería).',
+      'issue_catalog_snpid_collision':
+          'El SNPID "{snpid}" ya está reservado en NativeAccess.xml por '
+          '"{owner}" — Kontakt puede ocultar esta librería.',
       'issue_duplicate_path': 'La ruta está asignada a más de una librería.',
       'issueKontakt6Incompatible':
           'La metadata requiere Kontakt {version} o posterior.',
@@ -1016,6 +1049,12 @@ class AppLocalizations {
       'issue_content_unavailable':
           'Não foi possível verificar temporariamente o caminho do conteúdo.',
       'issue_duplicate_snpid': 'Outra biblioteca usa o mesmo SNPID.',
+      'issue_catalog_snpid_mismatch':
+          'O SNPID "{snpid}" entra em conflito com o NativeAccess.xml '
+          '(esperado "{expected}" — o Kontakt oculta esta biblioteca).',
+      'issue_catalog_snpid_collision':
+          'O SNPID "{snpid}" já está reservado no NativeAccess.xml por '
+          '"{owner}" — o Kontakt pode ocultar esta biblioteca.',
       'issue_duplicate_path':
           'O caminho está atribuído a mais de uma biblioteca.',
       'issueKontakt6Incompatible':
@@ -1204,6 +1243,10 @@ class AppLocalizations {
       'issue_content_permission_denied': '系统不允许 KLM 验证内容路径。',
       'issue_content_unavailable': '暂时无法验证内容路径。',
       'issue_duplicate_snpid': '另一个音色库使用相同的 SNPID。',
+      'issue_catalog_snpid_mismatch':
+          'SNPID“{snpid}”与 NativeAccess.xml 冲突（应为“{expected}”——Kontakt 会隐藏此音色库）。',
+      'issue_catalog_snpid_collision':
+          'SNPID“{snpid}”已在 NativeAccess.xml 中被“{owner}”占用——Kontakt 可能会隐藏此音色库。',
       'issue_duplicate_path': '该路径分配给了多个音色库。',
       'issueKontakt6Incompatible': '元数据要求 Kontakt {version} 或更高版本。',
       'diagnostic_service_center_missing_title': '未找到 Service Center',
@@ -1417,6 +1460,12 @@ class AppLocalizations {
       'issue_content_unavailable':
           'Не удалось временно проверить путь к контенту.',
       'issue_duplicate_snpid': 'Этот же SNPID используется другой библиотекой.',
+      'issue_catalog_snpid_mismatch':
+          'SNPID «{snpid}» конфликтует с NativeAccess.xml (ожидается '
+          '«{expected}» — Kontakt скрывает библиотеку).',
+      'issue_catalog_snpid_collision':
+          'SNPID «{snpid}» уже занят в NativeAccess.xml продуктом «{owner}» — '
+          'Kontakt может скрывать библиотеку.',
       'issue_duplicate_path': 'Путь назначен более чем одной библиотеке.',
       'issueKontakt6Incompatible':
           'Метаданные требуют Kontakt {version} или более новой версии.',

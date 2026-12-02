@@ -225,4 +225,50 @@ otros datos
 
     expect(() => parser.parseText(xml), throwsA(isA<ProductHintsException>()));
   });
+
+  test(
+    'excludes Kontakt 8 application metadata with nested FactoryLibrary',
+    () {
+      const xml = '''
+<ProductHints>
+  <Product version="7">
+    <Name>Kontakt 8</Name>
+    <Type>App</Type>
+    <ProductFamily><Name>Kontakt</Name><Version>8</Version></ProductFamily>
+    <RegKey>Kontakt 8</RegKey>
+    <SNPID>KT8KP8</SNPID>
+    <FactoryLibrary>
+      <Name>Kontakt 8 Factory Content</Name>
+      <Relevance>
+        <Application minVersion="8" nativeContent="true">Kontakt</Application>
+      </Relevance>
+    </FactoryLibrary>
+    <Flavour>
+      <Name>Kontakt 8 Player</Name>
+      <SNPID>KP8</SNPID>
+    </Flavour>
+    <Icon>kontakt</Icon>
+  </Product>
+  <Product>
+    <Name>Kontakt Factory Library 2</Name>
+    <Type>Content</Type>
+    <RegKey>Kontakt Factory Library 2</RegKey>
+    <SNPID>KFL</SNPID>
+    <Relevance><Application minVersion="7">Kontakt</Application></Relevance>
+  </Product>
+</ProductHints>
+''';
+
+      final products = parser.parseCatalogText(xml);
+      final kontaktApp = products.singleWhere((p) => p.name == 'Kontakt 8');
+      final factoryLib = products.singleWhere(
+        (p) => p.name == 'Kontakt Factory Library 2',
+      );
+
+      expect(kontaktApp.snpid, 'KT8KP8');
+      expect(kontaktApp.applications, isEmpty);
+      expect(kontaktApp.isKontaktLibraryMetadata, isFalse);
+      expect(factoryLib.isKontaktLibraryMetadata, isTrue);
+    },
+  );
 }

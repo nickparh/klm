@@ -6,9 +6,7 @@ class InventoryAssembler {
   void setUserListIndex({required String regKey, required int userListIndex}) {
     final normalizedRegKey = _normalize(regKey);
     for (final item in _items) {
-      if ((item.regKey != null &&
-              _normalize(item.regKey!) == normalizedRegKey) ||
-          _normalize(item.name) == normalizedRegKey) {
+      if (item.matchesIdentity(normalizedRegKey)) {
         item.userListIndex = userListIndex;
         return;
       }
@@ -18,6 +16,9 @@ class InventoryAssembler {
   void add({
     required String name,
     String? regKey,
+    String? registrySubKey,
+    String? serviceCenterStem,
+    String? installedProductStem,
     String? snpid,
     String? contentPath,
     String? minimumKontaktVersion,
@@ -31,24 +32,22 @@ class InventoryAssembler {
     final cleanName = name.trim();
     if (cleanName.isEmpty) return;
     final cleanRegKey = _clean(regKey);
+    final cleanRegistrySubKey = _clean(registrySubKey);
+    final cleanServiceCenterStem = _clean(serviceCenterStem);
+    final cleanInstalledProductStem = _clean(installedProductStem);
+
+    final candidateIdentities = <String>{
+      _normalize(cleanName),
+      if (cleanRegKey != null) _normalize(cleanRegKey),
+      if (cleanRegistrySubKey != null) _normalize(cleanRegistrySubKey),
+      if (cleanServiceCenterStem != null) _normalize(cleanServiceCenterStem),
+      if (cleanInstalledProductStem != null)
+        _normalize(cleanInstalledProductStem),
+    };
 
     _MutableLibrary? match;
     for (final item in _items) {
-      final sameRegKey =
-          cleanRegKey != null &&
-          item.regKey != null &&
-          _normalize(item.regKey!) == _normalize(cleanRegKey);
-      final sameName = _normalize(item.name) == _normalize(cleanName);
-      final nameMatchesExistingRegKey =
-          item.regKey != null &&
-          _normalize(item.regKey!) == _normalize(cleanName);
-      final regKeyMatchesExistingName =
-          cleanRegKey != null &&
-          _normalize(item.name) == _normalize(cleanRegKey);
-      if (sameRegKey ||
-          sameName ||
-          nameMatchesExistingRegKey ||
-          regKeyMatchesExistingName) {
+      if (candidateIdentities.any(item.matchesIdentity)) {
         match = item;
         break;
       }
@@ -77,6 +76,21 @@ class InventoryAssembler {
         ..visibility ??= visibility
         ..userListIndex ??= userListIndex;
     }
+    if (cleanRegKey != null) match.addRegistryKey(cleanRegKey);
+    if (cleanRegistrySubKey != null) match.addRegistryKey(cleanRegistrySubKey);
+    if (cleanServiceCenterStem != null) {
+      match.addServiceCenterStem(cleanServiceCenterStem);
+    }
+    if (cleanInstalledProductStem != null) {
+      match.addInstalledProductStem(cleanInstalledProductStem);
+    }
+    if (source == RegistrationSource.serviceCenter) {
+      match.addServiceCenterStem(cleanName);
+    } else if (source == RegistrationSource.installedProducts) {
+      match.addInstalledProductStem(cleanName);
+    } else if (source == RegistrationSource.windowsRegistry) {
+      match.addRegistryKey(cleanRegKey ?? cleanName);
+    }
     match
       ..sources.add(source)
       ..issues.addAll(issues);
@@ -101,12 +115,19 @@ class InventoryAssembler {
             userListIndex: item.userListIndex,
             sources: Set<RegistrationSource>.unmodifiable(item.sources),
             issues: List<LibraryIssue>.unmodifiable(item.issues),
+            registryKeys: Set<String>.unmodifiable(item.registryKeys),
+            serviceCenterStems: Set<String>.unmodifiable(
+              item.serviceCenterStems,
+            ),
+            installedProductStems: Set<String>.unmodifiable(
+              item.installedProductStems,
+            ),
           );
         })
         .toList(growable: false);
   }
 
-  String _normalize(String value) => value.trim().toLowerCase();
+  static String _normalize(String value) => value.trim().toLowerCase();
 
   String? _clean(String? value) {
     final clean = value?.trim();
@@ -126,4 +147,56 @@ class _MutableLibrary {
   int? userListIndex;
   final Set<RegistrationSource> sources = <RegistrationSource>{};
   final List<LibraryIssue> issues = <LibraryIssue>[];
+  final Set<String> registryKeys = <String>{};
+  final Set<String> serviceCenterStems = <String>{};
+  final Set<String> installedProductStems = <String>{};
+
+  bool matchesIdentity(String normalizedCandidate) {
+    if (InventoryAssembler._normalize(name) == normalizedCandidate) {
+      return true;
+    }
+    if (regKey != null &&
+        InventoryAssembler._normalize(regKey!) == normalizedCandidate) {
+      return true;
+    }
+    for (final alias in registryKeys) {
+      if (InventoryAssembler._normalize(alias) == normalizedCandidate) {
+        return true;
+      }
+    }
+    for (final alias in serviceCenterStems) {
+      if (InventoryAssembler._normalize(alias) == normalizedCandidate) {
+        return true;
+      }
+    }
+    for (final alias in installedProductStems) {
+      if (InventoryAssembler._normalize(alias) == normalizedCandidate) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void addRegistryKey(String value) {
+    _addCaseInsensitive(registryKeys, value);
+  }
+
+  void addServiceCenterStem(String value) {
+    _addCaseInsensitive(serviceCenterStems, value);
+  }
+
+  void addInstalledProductStem(String value) {
+    _addCaseInsensitive(installedProductStems, value);
+  }
+
+  void _addCaseInsensitive(Set<String> target, String value) {
+    final normalized = InventoryAssembler._normalize(value);
+    if (normalized.isEmpty) return;
+    if (target.any(
+      (existing) => InventoryAssembler._normalize(existing) == normalized,
+    )) {
+      return;
+    }
+    target.add(value.trim());
+  }
 }

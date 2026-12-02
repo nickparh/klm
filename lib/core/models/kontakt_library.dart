@@ -41,24 +41,58 @@ class KontaktLibrary {
     required this.name,
     this.regKey,
     this.snpid,
+    this.catalogSnpid,
+    this.catalogConflictOwner,
     this.contentPath,
     this.minimumKontaktVersion,
     this.visibility,
     this.userListIndex,
     this.sources = const <RegistrationSource>{},
     this.issues = const <LibraryIssue>[],
+    this.registryKeys = const <String>{},
+    this.serviceCenterStems = const <String>{},
+    this.installedProductStems = const <String>{},
   });
+
+  static final RegExp _kontaktEnginePattern = RegExp(
+    r'^kontakt(?:\s+\d+(?:\.\d+)*)?(?:\s+(?:player|application))?$',
+    caseSensitive: false,
+  );
+
+  static const Set<String> _nonLibraryProductIdentities = <String>{
+    'servicecenter',
+    'service center',
+    'service center 2',
+    'native access',
+    'native access 2',
+    'controller editor',
+  };
+
+  /// True when [value] names the Kontakt host application or NI utility
+  /// itself (for example `Kontakt 8` or `Kontakt 8 Player`) rather than a
+  /// sample library such as `Kontakt Factory Library 2`.
+  static bool isKontaktEngineIdentity(String? value) {
+    final normalized = value?.trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty) return false;
+    if (_nonLibraryProductIdentities.contains(normalized)) return true;
+    return _kontaktEnginePattern.hasMatch(normalized);
+  }
 
   final String id;
   final String name;
   final String? regKey;
   final String? snpid;
+  final String? catalogSnpid;
+  final String? catalogConflictOwner;
   final String? contentPath;
   final String? minimumKontaktVersion;
   final int? visibility;
   final int? userListIndex;
   final Set<RegistrationSource> sources;
   final List<LibraryIssue> issues;
+  final Set<String> registryKeys;
+  final Set<String> serviceCenterStems;
+  final Set<String> installedProductStems;
 
   bool get hasServiceCenter =>
       sources.contains(RegistrationSource.serviceCenter);
@@ -112,18 +146,25 @@ class KontaktLibrary {
     String? name,
     String? regKey,
     String? snpid,
+    String? catalogSnpid,
+    String? catalogConflictOwner,
     String? contentPath,
     String? minimumKontaktVersion,
     int? visibility,
     int? userListIndex,
     Set<RegistrationSource>? sources,
     List<LibraryIssue>? issues,
+    Set<String>? registryKeys,
+    Set<String>? serviceCenterStems,
+    Set<String>? installedProductStems,
   }) {
     return KontaktLibrary(
       id: id ?? this.id,
       name: name ?? this.name,
       regKey: regKey ?? this.regKey,
       snpid: snpid ?? this.snpid,
+      catalogSnpid: catalogSnpid ?? this.catalogSnpid,
+      catalogConflictOwner: catalogConflictOwner ?? this.catalogConflictOwner,
       contentPath: contentPath ?? this.contentPath,
       minimumKontaktVersion:
           minimumKontaktVersion ?? this.minimumKontaktVersion,
@@ -131,6 +172,10 @@ class KontaktLibrary {
       userListIndex: userListIndex ?? this.userListIndex,
       sources: sources ?? this.sources,
       issues: issues ?? this.issues,
+      registryKeys: registryKeys ?? this.registryKeys,
+      serviceCenterStems: serviceCenterStems ?? this.serviceCenterStems,
+      installedProductStems:
+          installedProductStems ?? this.installedProductStems,
     );
   }
 }
@@ -169,8 +214,17 @@ class ProductMetadata {
   final Set<String> applications;
 
   bool get isKontaktLibraryMetadata {
+    if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+        KontaktLibrary.isKontaktEngineIdentity(regKey)) {
+      return false;
+    }
+
     final normalizedType = productType?.trim().toLowerCase();
-    if (normalizedType == 'plugin') return false;
+    if (normalizedType != null &&
+        normalizedType.isNotEmpty &&
+        normalizedType != 'content') {
+      return false;
+    }
 
     final normalizedApplications = applications
         .map((application) => application.trim().toLowerCase())

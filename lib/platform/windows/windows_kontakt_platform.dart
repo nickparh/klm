@@ -230,11 +230,11 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       if (entity is! File || !entity.path.toLowerCase().endsWith('.xml')) {
         continue;
       }
-      if (NativeAccessCatalog.isCatalogFileName(
-        entity.path.split(Platform.pathSeparator).last,
-      )) {
+      final fileName = _baseName(entity.path);
+      if (NativeAccessCatalog.isCatalogFileName(fileName)) {
         continue;
       }
+      final stem = fileName.substring(0, fileName.length - 4);
       try {
         final metadata = _parser.parseBytes(await entity.readAsBytes());
         if (!metadata.isKontaktLibraryMetadata) {
@@ -242,7 +242,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
             excludedIdentities,
             metadata.name,
             metadata.regKey,
-            metadata.snpid,
+            null,
           );
           continue;
         }
@@ -255,6 +255,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         assembler.add(
           name: metadata.name,
           regKey: metadata.regKey,
+          serviceCenterStem: stem,
           snpid: metadata.snpid,
           minimumKontaktVersion: metadata.minimumKontaktVersion,
           source: RegistrationSource.serviceCenter,
@@ -300,10 +301,14 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       try {
         final decoded = jsonDecode(await entity.readAsString());
         if (decoded is! Map<String, dynamic>) continue;
-        final fileName = entity.path.split(Platform.pathSeparator).last;
+        final fileName = _baseName(entity.path);
         final name = fileName.substring(0, fileName.length - 5);
-        final regKey = decoded['RegKey'] as String?;
+        var regKey = decoded['RegKey'] as String?;
         var snpid = decoded['SNPID'] as String?;
+        if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+            KontaktLibrary.isKontaktEngineIdentity(regKey)) {
+          continue;
+        }
         final contentPath =
             (decoded['ContentDir'] ?? decoded['contentDir']) as String?;
         final identities = _identities(name, regKey, snpid);
@@ -318,6 +323,9 @@ class WindowsKontaktPlatform implements KontaktPlatform {
             );
             if (metadata == null) continue;
             snpid = metadata.snpid;
+            if (regKey?.trim().isNotEmpty != true) {
+              regKey = metadata.regKey;
+            }
           }
         } else if (snpid?.trim().isNotEmpty != true &&
             contentPath?.trim().isNotEmpty == true) {
@@ -325,11 +333,15 @@ class WindowsKontaktPlatform implements KontaktPlatform {
             contentPath!.trim(),
           );
           snpid = metadata?.snpid ?? snpid;
+          if (regKey?.trim().isNotEmpty != true) {
+            regKey = metadata?.regKey ?? regKey;
+          }
         }
         knownIdentities.addAll(_identities(name, regKey, snpid));
         assembler.add(
           name: name,
           regKey: regKey,
+          installedProductStem: name,
           snpid: snpid,
           contentPath: contentPath,
           source: RegistrationSource.installedProducts,
@@ -516,12 +528,21 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     Set<String> excludedIdentities,
   ) async {
     for (final record in records) {
-      final regKey = record['regKey'] as String?;
+      final subKey = record['subKey'] as String?;
+      final regKey = (record['regKey'] as String?) ?? subKey;
       var snpid = record['snpid'] as String?;
       final contentPath = record['contentPath'] as String?;
       if (regKey == null) continue;
       final name = record['name'] as String? ?? regKey;
+      if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+          KontaktLibrary.isKontaktEngineIdentity(regKey) ||
+          KontaktLibrary.isKontaktEngineIdentity(subKey)) {
+        continue;
+      }
       final identities = _identities(name, regKey, snpid);
+      if (subKey != null && subKey.trim().isNotEmpty) {
+        identities.add(subKey.trim().toLowerCase());
+      }
       final isKnownLibrary = _intersects(knownIdentities, identities);
       final isExcluded = _intersects(excludedIdentities, identities);
       if (isExcluded) continue;
@@ -549,9 +570,13 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         }
       }
       knownIdentities.addAll(_identities(name, regKey, snpid));
+      if (subKey != null && subKey.trim().isNotEmpty) {
+        knownIdentities.add(subKey.trim().toLowerCase());
+      }
       assembler.add(
         name: name,
         regKey: regKey,
+        registrySubKey: subKey,
         snpid: snpid,
         contentPath: contentPath,
         visibility: _intValue(record['visibility']),
@@ -672,19 +697,24 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     }
 
     final entries = <Map<String, Object>>[];
-    for (var index = 0; index < libraries.length; index++) {
-      final library = libraries[index];
+    var orderPosition = 0;
+    for (final library in libraries) {
       final regKey = library.regKey ?? library.name;
+      if (KontaktLibrary.isKontaktEngineIdentity(regKey) ||
+          KontaktLibrary.isKontaktEngineIdentity(library.name)) {
+        continue;
+      }
       if (!_isSafeRegistryComponent(regKey) ||
           !_isSafeRegistryComponent(library.name)) {
         throw FormatException('Unsafe Kontakt registry key: $regKey');
       }
+      orderPosition++;
       entries.add({
         'regKey': regKey,
         'name': library.name,
         'snpid': ?library.snpid,
         // Kontakt's classic browser stores positions as a one-based sequence.
-        'userListIndex': index + 1,
+        'userListIndex': orderPosition,
       });
     }
 
@@ -777,7 +807,18 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         changedPaths: [PortableSettingsStore(rootPath).settingsPath],
       );
     }
-    return _executeMutation(KontaktMutationRequest.remove(library).payload);
+    final payloads = _removePayloadsForLibrary(library);
+    if (payloads.length == 1) {
+      return _executeMutation(payloads.single);
+    }
+    final results = await _executeMutations(payloads);
+    return KontaktMutationResult(
+      operation: KontaktMutationType.remove,
+      libraryName: library.name,
+      changedPaths: <String>{
+        for (final result in results) ...result.changedPaths,
+      }.toList(growable: false),
+    );
   }
 
   @override
@@ -792,11 +833,124 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       }
       return results;
     }
-    return _executeMutations(
-      libraries
-          .map((library) => KontaktMutationRequest.remove(library).payload)
-          .toList(),
-    );
+    final operations = <Map<String, Object>>[];
+    final seenPairs = <String>{};
+    for (final library in libraries) {
+      for (final payload in _removePayloadsForLibrary(library)) {
+        final name = (payload['name'] as String).toLowerCase();
+        final regKey = (payload['regKey'] as String).toLowerCase();
+        if (seenPairs.add('$name\u0000$regKey')) {
+          operations.add(payload);
+        }
+      }
+    }
+    if (operations.isEmpty) return const [];
+    if (operations.length == 1) {
+      return <KontaktMutationResult>[await _executeMutation(operations.single)];
+    }
+    final results = <KontaktMutationResult>[];
+    for (
+      var start = 0;
+      start < operations.length;
+      start += WindowsNativeMutationCodec.maxOperations
+    ) {
+      final end =
+          start + WindowsNativeMutationCodec.maxOperations < operations.length
+          ? start + WindowsNativeMutationCodec.maxOperations
+          : operations.length;
+      final chunk = operations.sublist(start, end);
+      if (chunk.length == 1) {
+        results.add(await _executeMutation(chunk.single));
+      } else {
+        results.addAll(await _executeMutations(chunk));
+      }
+    }
+    return results;
+  }
+
+  /// Expands all discovered XML/JSON stems and Registry subkeys merged into
+  /// [library] so deletion removes mismatched filenames and subkeys too.
+  @visibleForTesting
+  List<Map<String, Object>> removePayloadsForTesting(KontaktLibrary library) =>
+      _removePayloadsForLibrary(library);
+
+  List<Map<String, Object>> _removePayloadsForLibrary(KontaktLibrary library) {
+    final fileStems = <String>[];
+    final seenStems = <String>{};
+    void addFileStem(String? raw) {
+      final clean = raw?.trim();
+      if (clean == null ||
+          clean.isEmpty ||
+          KontaktLibrary.isKontaktEngineIdentity(clean) ||
+          !_isSafeFileComponent(clean)) {
+        return;
+      }
+      if (seenStems.add(clean.toLowerCase())) {
+        fileStems.add(clean);
+      }
+    }
+
+    final regKeys = <String>[];
+    final seenRegKeys = <String>{};
+    void addRegKey(String? raw) {
+      final clean = raw?.trim();
+      if (clean == null ||
+          clean.isEmpty ||
+          KontaktLibrary.isKontaktEngineIdentity(clean) ||
+          !_isSafeRegistryComponent(clean)) {
+        return;
+      }
+      if (seenRegKeys.add(clean.toLowerCase())) {
+        regKeys.add(clean);
+      }
+    }
+
+    addFileStem(library.name);
+    addFileStem(library.regKey);
+    for (final stem in library.serviceCenterStems) {
+      addFileStem(stem);
+    }
+    for (final stem in library.installedProductStems) {
+      addFileStem(stem);
+    }
+    for (final key in library.registryKeys) {
+      addFileStem(key);
+    }
+
+    addRegKey(library.regKey ?? library.name);
+    addRegKey(library.name);
+    for (final key in library.registryKeys) {
+      addRegKey(key);
+    }
+    for (final stem in library.serviceCenterStems) {
+      addRegKey(stem);
+    }
+    for (final stem in library.installedProductStems) {
+      addRegKey(stem);
+    }
+
+    if (fileStems.isEmpty || regKeys.isEmpty) {
+      return <Map<String, Object>>[
+        KontaktMutationRequest.remove(library).payload,
+      ];
+    }
+
+    final count = fileStems.length > regKeys.length
+        ? fileStems.length
+        : regKeys.length;
+    return <Map<String, Object>>[
+      for (var index = 0; index < count; index++)
+        <String, Object>{
+          'version': 1,
+          'operation': KontaktMutationType.remove.name,
+          'name':
+              fileStems[index < fileStems.length
+                  ? index
+                  : fileStems.length - 1],
+          'regKey':
+              regKeys[index < regKeys.length ? index : regKeys.length - 1],
+        },
+    ];
   }
 
   @override
@@ -938,6 +1092,13 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     }
   }
 
+  String _baseName(String path) => path.replaceAll('\\', '/').split('/').last;
+
+  bool _isSafeFileComponent(String value) =>
+      _isSafeRegistryComponent(value) &&
+      !RegExp(r'[<>:"|?*]').hasMatch(value) &&
+      !value.runes.any((rune) => rune < 0x20 || rune == 0x7f);
+
   bool _isSafeRegistryComponent(String value) =>
       value.isNotEmpty &&
       value.length <= 255 &&
@@ -949,7 +1110,8 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       !value.contains('\\') &&
       !value.contains('\u0000') &&
       !value.contains('\n') &&
-      !value.contains('\r');
+      !value.contains('\r') &&
+      !value.runes.any((rune) => rune < 0x20 || rune == 0x7f);
 }
 
 class _RegistryReadResult {

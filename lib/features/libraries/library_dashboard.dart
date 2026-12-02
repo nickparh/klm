@@ -1053,10 +1053,13 @@ class _LibraryActionController {
       if (!context.mounted) return;
       final orderWarning = controller.consumeClassicOrderWarning();
       if (orderWarning != null) {
+        final rawReason = orderWarning is PlatformException
+            ? (orderWarning.message ?? orderWarning.toString())
+            : orderWarning.toString();
         await _showMessage(
           context,
           context.l10n.format('recordsRemovedOrderWarning', {
-            'reason': orderWarning,
+            'reason': context.l10n.localizeError(rawReason),
           }),
           title: context.l10n.tr('classicOrderNeedsRepair'),
         );
@@ -1095,9 +1098,20 @@ class _LibraryActionController {
       if (refreshed == null || refreshed.health == LibraryHealth.healthy) {
         continue;
       }
-      final issues = refreshed.issues
+      final current = refreshed;
+      final issues = current.issues
           .where((issue) => issue.severity != IssueSeverity.information)
-          .map((issue) => context.l10n.issueMessage(issue.code, issue.message))
+          .map(
+            (issue) => context.l10n.issueMessage(
+              issue.code,
+              issue.message,
+              version: current.minimumKontaktVersion,
+              visibility: current.visibility,
+              snpid: current.snpid,
+              catalogSnpid: current.catalogSnpid,
+              catalogConflictOwner: current.catalogConflictOwner,
+            ),
+          )
           .join(' ');
       if (issues.isEmpty) continue;
       lines.add('${refreshed.name}: $issues');
@@ -2295,6 +2309,9 @@ class _LibraryCard extends StatelessWidget {
       issue.message,
       version: library.minimumKontaktVersion,
       visibility: library.visibility,
+      snpid: library.snpid,
+      catalogSnpid: library.catalogSnpid,
+      catalogConflictOwner: library.catalogConflictOwner,
     );
     final primary = ordered.first;
     return <Widget>[
@@ -2456,6 +2473,10 @@ class _DiagnosticsView extends StatelessWidget {
                               issue.message,
                               version: library.minimumKontaktVersion,
                               visibility: library.visibility,
+                              snpid: library.snpid,
+                              catalogSnpid: library.catalogSnpid,
+                              catalogConflictOwner:
+                                  library.catalogConflictOwner,
                             ),
                             severity: issue.severity,
                             suffix: library.snpid?.toUpperCase(),

@@ -547,6 +547,7 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
       flutter::EncodableMap record;
       SetString(&record, "name", name);
       SetString(&record, "regKey", reg_key);
+      SetString(&record, "subKey", subkey_name);
       const std::optional<std::wstring> snpid =
           ReadString(product.get(), L"SNPID");
       if (snpid.has_value() && !snpid->empty()) {

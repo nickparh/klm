@@ -526,6 +526,23 @@ bool IsSafeComponent(const std::wstring& value) {
   });
 }
 
+bool IsSafeRegistrySubkey(const std::wstring& value) {
+  if (value.empty() || value.size() > 255 || value == L"." || value == L".." ||
+      value.back() == L'.' || value.back() == L' ' ||
+      value.find_first_of(L"/\\") != std::wstring::npos ||
+      value.find(L'\0') != std::wstring::npos) {
+    return false;
+  }
+  return std::none_of(value.begin(), value.end(), [](wchar_t character) {
+    return std::iswcntrl(character) != 0;
+  });
+}
+
+bool NormalizeSafeRegistrySubkey(std::wstring* value) {
+  *value = Trim(*value);
+  return IsSafeRegistrySubkey(*value);
+}
+
 bool NormalizeSafeComponent(std::wstring* value) {
   *value = Trim(*value);
   return IsSafeComponent(*value);
@@ -665,8 +682,11 @@ void SetOperationError(std::wstring* error, const wchar_t* base,
 
 bool ValidateOperations(MutationRequest* request, std::wstring* error) {
   for (MutationOperation& operation : request->operations) {
-    if (!NormalizeSafeComponent(&operation.name) ||
-        !NormalizeSafeComponent(&operation.reg_key)) {
+    const bool valid_reg_key =
+        operation.type == MutationType::kRemove
+            ? NormalizeSafeRegistrySubkey(&operation.reg_key)
+            : NormalizeSafeComponent(&operation.reg_key);
+    if (!NormalizeSafeComponent(&operation.name) || !valid_reg_key) {
       SetOperationError(error, L"The library name or registry key is invalid.",
                         operation);
       return false;
