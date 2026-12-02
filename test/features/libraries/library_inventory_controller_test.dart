@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 import 'package:kontakt_library_manager/features/libraries/library_inventory_controller.dart';
@@ -434,12 +435,20 @@ class _OrderPlatform implements KontaktPlatform {
   }
 
   @override
+  Future<NativeAccessCatalog?> loadNativeAccessCatalog() async => null;
+
+  @override
   Future<void> revealInFileManager(String path) async {}
 
   @override
   Future<LibraryCandidateScanResult> chooseLibraryCandidates({
     required bool allowMultiple,
   }) async => const LibraryCandidateScanResult(candidates: []);
+
+  @override
+  Future<List<KontaktLibraryCandidate>> scanLibraryCandidatesAt(
+    String directoryPath,
+  ) async => const <KontaktLibraryCandidate>[];
 
   @override
   Future<String?> chooseContentDirectory() async => null;

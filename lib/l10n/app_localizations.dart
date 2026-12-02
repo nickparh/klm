@@ -462,6 +462,11 @@ class AppLocalizations {
       'issue_catalog_snpid_collision':
           'SNPID "{snpid}" is already reserved in NativeAccess.xml by '
           '"{owner}" — Kontakt may hide this library.',
+      'alignSnpid': 'Fix SNPID (NativeAccess.xml)',
+      'alignAllSnpids': 'Fix SNPID conflicts ({count})',
+      'confirmAlignSnpidTitle': 'Fix SNPID conflicts',
+      'confirmAlignSnpidMessage':
+          'KLM will align SNPID values with NativeAccess.xml in the library .nicnt, Service Center XML, and system registry.',
       'issue_duplicate_path': 'The path is assigned to more than one library.',
       'issueKontakt6Incompatible':
           'The metadata requires Kontakt {version} or later.',
@@ -813,6 +818,11 @@ class AppLocalizations {
       'issue_catalog_snpid_collision':
           'El SNPID "{snpid}" ya está reservado en NativeAccess.xml por '
           '"{owner}" — Kontakt puede ocultar esta librería.',
+      'alignSnpid': 'Corregir SNPID (NativeAccess.xml)',
+      'alignAllSnpids': 'Corregir conflictos de SNPID ({count})',
+      'confirmAlignSnpidTitle': 'Corregir conflictos de SNPID',
+      'confirmAlignSnpidMessage':
+          'KLM alineará el SNPID con NativeAccess.xml en el archivo .nicnt, Service Center y el registro del sistema.',
       'issue_duplicate_path': 'La ruta está asignada a más de una librería.',
       'issueKontakt6Incompatible':
           'La metadata requiere Kontakt {version} o posterior.',
@@ -1077,6 +1087,11 @@ class AppLocalizations {
       'issue_catalog_snpid_collision':
           'O SNPID "{snpid}" já está reservado no NativeAccess.xml por '
           '"{owner}" — o Kontakt pode ocultar esta biblioteca.',
+      'alignSnpid': 'Corrigir SNPID (NativeAccess.xml)',
+      'alignAllSnpids': 'Corrigir conflitos de SNPID ({count})',
+      'confirmAlignSnpidTitle': 'Corrigir conflitos de SNPID',
+      'confirmAlignSnpidMessage':
+          'O KLM alinhará o SNPID com o NativeAccess.xml no arquivo .nicnt, no Service Center e no registro do sistema.',
       'issue_duplicate_path':
           'O caminho está atribuído a mais de uma biblioteca.',
       'issueKontakt6Incompatible':
@@ -1274,6 +1289,11 @@ class AppLocalizations {
           'SNPID“{snpid}”与 NativeAccess.xml 冲突（应为“{expected}”——Kontakt 会隐藏此音色库）。',
       'issue_catalog_snpid_collision':
           'SNPID“{snpid}”已在 NativeAccess.xml 中被“{owner}”占用——Kontakt 可能会隐藏此音色库。',
+      'alignSnpid': '修复 SNPID (NativeAccess.xml)',
+      'alignAllSnpids': '修复 SNPID 冲突 ({count})',
+      'confirmAlignSnpidTitle': '修复 SNPID 冲突',
+      'confirmAlignSnpidMessage':
+          'KLM 将根据 NativeAccess.xml 同步修复 .nicnt、Service Center XML 与系统注册表中的 SNPID。',
       'issue_duplicate_path': '该路径分配给了多个音色库。',
       'issueKontakt6Incompatible': '元数据要求 Kontakt {version} 或更高版本。',
       'diagnostic_service_center_missing_title': '未找到 Service Center',
@@ -1499,6 +1519,11 @@ class AppLocalizations {
       'issue_catalog_snpid_collision':
           'SNPID «{snpid}» уже занят в NativeAccess.xml продуктом «{owner}» — '
           'Kontakt может скрывать библиотеку.',
+      'alignSnpid': 'Исправить SNPID (NativeAccess.xml)',
+      'alignAllSnpids': 'Исправить SNPID ({count})',
+      'confirmAlignSnpidTitle': 'Исправить конфликты SNPID',
+      'confirmAlignSnpidMessage':
+          'KLM выровняет SNPID в соответствии с NativeAccess.xml в файле .nicnt, XML Service Center и реестре.',
       'issue_duplicate_path': 'Путь назначен более чем одной библиотеке.',
       'issueKontakt6Incompatible':
           'Метаданные требуют Kontakt {version} или более новой версии.',

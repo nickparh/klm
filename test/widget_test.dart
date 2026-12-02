@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kontakt_library_manager/app/kontakt_library_manager_app.dart';
+import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 import 'package:kontakt_library_manager/l10n/app_localizations.dart';
@@ -60,7 +61,9 @@ void main() {
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
-    expect(find.text('Check now'), findsOneWidget);
+    expect(find.text('Check now'), findsNothing);
+    expect(find.text('Application updates'), findsNothing);
+    expect(find.text('Send feedback'), findsNothing);
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Español').last);
@@ -68,7 +71,7 @@ void main() {
 
     expect(find.text('Ajustes'), findsNWidgets(2));
     expect(find.text('Idioma de la interfaz'), findsOneWidget);
-    expect(find.text('Comprobar ahora'), findsOneWidget);
+    expect(find.text('Comprobar ahora'), findsNothing);
     expect(const AppLocalizations(Locale('es')).refresh, 'Recargar');
     expect(localeController.language, AppLanguage.spanish);
 
@@ -81,7 +84,7 @@ void main() {
 
     expect(find.text('Configurações'), findsNWidgets(2));
     expect(find.text('Idioma da interface'), findsOneWidget);
-    expect(find.text('Verificar agora'), findsOneWidget);
+    expect(find.text('Verificar agora'), findsNothing);
     expect(const AppLocalizations(Locale('pt', 'BR')).refresh, 'Recarregar');
     expect(
       const AppLocalizations(Locale('zh', 'CN')).tr('checkForUpdates'),
@@ -169,132 +172,75 @@ void main() {
     );
   });
 
-  testWidgets('Settings shows the same version dialog before installing', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1400, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final updatePlatform = _FakeAppUpdatePlatform(
-      availableUpdate: const AvailableAppUpdate(version: '1.1.0', build: '2'),
-    );
+  testWidgets(
+    'Settings hides Application updates and Feedback and changes the app theme',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final themeController = ThemeController();
+      final updatePlatform = _FakeAppUpdatePlatform();
+      final localeController = LocaleController();
+      addTearDown(themeController.dispose);
+      addTearDown(localeController.dispose);
 
-    await tester.pumpWidget(
-      KontaktLibraryManagerApp(
-        platform: _FakePlatform(),
-        updatePlatform: updatePlatform,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        KontaktLibraryManagerApp(
+          platform: _FakePlatform(),
+          themeController: themeController,
+          localeController: localeController,
+          updatePlatform: updatePlatform,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Check now'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('KLM v1.0.0 cloin.se'), findsOneWidget);
 
-    expect(
-      find.byKey(const ValueKey('update-available-dialog')),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        'Kontakt Library Manager 1.1.0 is now available '
-        '(you have 1.0.0).',
-      ),
-      findsOneWidget,
-    );
-    expect(updatePlatform.installCount, 0);
-    expect(
-      tester
-          .widget<AlertDialog>(
-            find.byKey(const ValueKey('update-available-dialog')),
-          )
-          .actions,
-      hasLength(1),
-    );
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('confirm-install-update')));
-    await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsNWidgets(2));
+      expect(find.text('CONFIGURATION'), findsNothing);
+      expect(
+        find.text('Application language, adapter, and security.'),
+        findsNothing,
+      );
+      expect(find.text('macOS adapter'), findsNothing);
+      expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Application updates'), findsNothing);
+      expect(find.text('Check now'), findsNothing);
+      expect(find.text('Feedback'), findsNothing);
+      expect(find.text('Send feedback'), findsNothing);
 
-    expect(updatePlatform.installCount, 1);
-  });
+      await tester.tap(find.text('System'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Light').last);
+      await tester.pumpAndSettle();
 
-  testWidgets('Settings only shows its title and changes the app theme', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1400, 900);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final themeController = ThemeController();
-    final updatePlatform = _FakeAppUpdatePlatform();
-    addTearDown(themeController.dispose);
+      expect(themeController.preference, AppThemePreference.light);
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.light,
+      );
 
-    await tester.pumpWidget(
-      KontaktLibraryManagerApp(
-        platform: _FakePlatform(),
-        themeController: themeController,
-        updatePlatform: updatePlatform,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Light'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark').last);
+      await tester.pumpAndSettle();
 
-    expect(find.text('KLM v1.0.0 cloin.se'), findsOneWidget);
+      expect(themeController.preference, AppThemePreference.dark);
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.dark,
+      );
 
-    await tester.tap(find.text('Settings'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Settings'), findsNWidgets(2));
-    expect(find.text('CONFIGURATION'), findsNothing);
-    expect(
-      find.text('Application language, adapter, and security.'),
-      findsNothing,
-    );
-    expect(find.text('macOS adapter'), findsNothing);
-    expect(find.text('Appearance'), findsOneWidget);
-    expect(find.text('Application updates'), findsOneWidget);
-    expect(find.textContaining('Version 1.0.0'), findsOneWidget);
-
-    await tester.tap(find.text('Check now'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(updatePlatform.probeCount, 2);
-    expect(updatePlatform.installCount, 0);
-    expect(find.byKey(const ValueKey('up-to-date-dialog')), findsOneWidget);
-    expect(find.text("You're up to date!"), findsOneWidget);
-    expect(
-      find.text(
-        'Kontakt Library Manager 1.0.0 is currently the newest version available.',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('System'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Light').last);
-    await tester.pumpAndSettle();
-
-    expect(themeController.preference, AppThemePreference.light);
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.light,
-    );
-
-    await tester.tap(find.text('Light'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Dark').last);
-    await tester.pumpAndSettle();
-
-    expect(themeController.preference, AppThemePreference.dark);
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.dark,
-    );
-  });
+      await localeController.setLanguage(AppLanguage.russian);
+      await tester.pumpAndSettle();
+      expect(find.text('Обновления приложения'), findsNothing);
+      expect(find.text('Обратная связь'), findsNothing);
+    },
+  );
 
   testWidgets(
     'light theme clearly distinguishes the selected navigation item',
@@ -1025,6 +971,84 @@ void main() {
     expect(platform.removedLibraryIds, ['offline']);
     expect(find.text('Everything looks good'), findsOneWidget);
   });
+
+  testWidgets('Diagnostics offers one-click Fix all SNPIDs against catalog', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final catalog = NativeAccessCatalog.fromProducts(const [
+      ProductMetadata(
+        name: 'Sultan Drums',
+        regKey: 'Sultan Drums',
+        snpid: 'P65',
+        productType: 'Content',
+        poweredBy: 'Kontakt',
+      ),
+    ]);
+    final platform = _FakePlatform(
+      catalog: catalog,
+      candidates: [
+        const KontaktLibraryCandidate(
+          contentPath: '/Library/Sultan Drums',
+          metadataPath: '/Library/Sultan Drums/Sultan Drums.nicnt',
+          metadata: ProductMetadata(
+            name: 'Sultan Drums',
+            regKey: 'Sultan Drums',
+            snpid: '175',
+            productType: 'Content',
+          ),
+          productHintsXml: '''
+<ProductHints><Product>
+  <Name>Sultan Drums</Name><RegKey>Sultan Drums</RegKey><SNPID>175</SNPID>
+  <Type>Content</Type>
+</Product></ProductHints>
+''',
+        ),
+      ],
+      libraries: const [
+        KontaktLibrary(
+          id: 'sultan-drums',
+          name: 'Sultan Drums',
+          regKey: 'Sultan Drums',
+          snpid: '175',
+          catalogSnpid: 'P65',
+          contentPath: '/Library/Sultan Drums',
+          issues: [
+            LibraryIssue(
+              code: 'catalog_snpid_mismatch',
+              message: 'SNPID mismatch',
+              severity: IssueSeverity.warning,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(KontaktLibraryManagerApp(platform: platform));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diagnostics').first);
+    await tester.pumpAndSettle();
+
+    final fixAll = find.byKey(const ValueKey('align-all-snpids-button'));
+    expect(fixAll, findsOneWidget);
+    await tester.tap(fixAll);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('confirm-align-snpid-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+
+    expect(platform.upsertedCandidates, hasLength(1));
+    expect(platform.upsertedCandidates.single.metadata.snpid, 'P65');
+    expect(platform.upsertedCandidates.single.patchExistingNicnt, isTrue);
+  });
 }
 
 KontaktLibraryCandidate _widgetCandidate(String name, String snpid) {
@@ -1076,13 +1100,17 @@ class _FakePlatform implements KontaktPlatform {
       ),
     ],
     this.candidates = const [],
+    this.catalog,
   });
 
   List<KontaktLibrary> libraries;
   final List<KontaktLibraryCandidate> candidates;
+  final NativeAccessCatalog? catalog;
   List<KontaktLibrary>? savedOrder;
   final List<String> removedLibraryIds = <String>[];
   final List<String> upsertedNames = <String>[];
+  final List<KontaktLibraryCandidate> upsertedCandidates =
+      <KontaktLibraryCandidate>[];
   int upsertBatchCalls = 0;
 
   @override
@@ -1093,6 +1121,9 @@ class _FakePlatform implements KontaktPlatform {
     registryLayoutVerified: true,
     canManageClassicOrder: true,
   );
+
+  @override
+  Future<NativeAccessCatalog?> loadNativeAccessCatalog() async => catalog;
 
   @override
   Future<void> revealInFileManager(String path) async {}
@@ -1106,6 +1137,13 @@ class _FakePlatform implements KontaktPlatform {
   Future<LibraryCandidateScanResult> chooseLibraryCandidates({
     required bool allowMultiple,
   }) async => LibraryCandidateScanResult(candidates: candidates);
+
+  @override
+  Future<List<KontaktLibraryCandidate>> scanLibraryCandidatesAt(
+    String directoryPath,
+  ) async => candidates
+      .where((candidate) => candidate.contentPath == directoryPath)
+      .toList(growable: false);
 
   @override
   Future<String?> chooseContentDirectory() async => null;
@@ -1153,6 +1191,7 @@ class _FakePlatform implements KontaktPlatform {
     KontaktLibraryCandidate candidate,
   ) async {
     upsertedNames.add(candidate.metadata.name);
+    upsertedCandidates.add(candidate);
     return KontaktMutationResult(
       operation: KontaktMutationType.upsert,
       libraryName: candidate.metadata.name,

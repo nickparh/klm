@@ -5,15 +5,18 @@ import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 
 class NativeAccessCatalog {
   NativeAccessCatalog._({
+    required List<ProductMetadata> libraryProducts,
     required Map<String, ProductMetadata> productsByKey,
     required Map<String, ProductMetadata> librariesByIdentity,
     required Map<String, ProductMetadata> librariesBySnpid,
     required Map<String, ProductMetadata> nonLibrariesBySnpid,
-  }) : _productsByKey = productsByKey,
+  }) : _libraryProducts = libraryProducts,
+       _productsByKey = productsByKey,
        _librariesByIdentity = librariesByIdentity,
        _librariesBySnpid = librariesBySnpid,
        _nonLibrariesBySnpid = nonLibrariesBySnpid;
 
+  final List<ProductMetadata> _libraryProducts;
   final Map<String, ProductMetadata> _productsByKey;
   final Map<String, ProductMetadata> _librariesByIdentity;
   final Map<String, ProductMetadata> _librariesBySnpid;
@@ -21,10 +24,27 @@ class NativeAccessCatalog {
 
   static const catalogFileNames = {'nativeaccess.xml', 'native access.xml'};
 
+  static final RegExp _leadingIndexNoise = RegExp(
+    r'^(?:0\d{1,2}|\d{1,3}[.)_-]|\[\d{1,3}\]|\(\d{1,3}\))[\s._-]+',
+  );
+
+  static final RegExp _leadingAnyDigits = RegExp(r'^\d{1,3}[\s._-]+');
+
+  static final RegExp _trailingReleaseNoise = RegExp(
+    r'(?:[\s._-]+(?:'
+    r'kontakt(?:\s+only|\s+library|\s+\d+(?:\.\d+)*)?|'
+    r'\(kontakt[^)]*\)|'
+    r'\[kontakt[^\]]*\]|'
+    r'v?\d+(?:\.\d+){1,3}'
+    r'))+$',
+    caseSensitive: false,
+  );
+
   static bool isCatalogFileName(String fileName) =>
       catalogFileNames.contains(fileName.toLowerCase());
 
   factory NativeAccessCatalog.fromProducts(Iterable<ProductMetadata> products) {
+    final libraryProducts = <ProductMetadata>[];
     final index = <String, ProductMetadata>{};
     final byIdentity = <String, ProductMetadata>{};
     final bySnpid = <String, ProductMetadata>{};
@@ -36,6 +56,7 @@ class NativeAccessCatalog {
         }
         continue;
       }
+      libraryProducts.add(product);
       for (final key in [product.name, product.regKey, product.snpid]) {
         final normalized = key.trim().toLowerCase();
         if (normalized.isNotEmpty) index[normalized] = product;
@@ -50,6 +71,7 @@ class NativeAccessCatalog {
       }
     }
     return NativeAccessCatalog._(
+      libraryProducts: List<ProductMetadata>.unmodifiable(libraryProducts),
       productsByKey: index,
       librariesByIdentity: byIdentity,
       librariesBySnpid: bySnpid,
@@ -73,9 +95,9 @@ class NativeAccessCatalog {
       if (entity is! File) continue;
       if (!isCatalogFileName(_fileName(entity.path))) continue;
       try {
-        return NativeAccessCatalog.parse(
-          await entity.readAsString(),
-          parser: parser,
+        final bytes = await entity.readAsBytes();
+        return NativeAccessCatalog.fromProducts(
+          parser.parseCatalogBytes(bytes),
         );
       } catch (_) {
         return NativeAccessCatalog.fromProducts(const []);
@@ -95,6 +117,110 @@ class NativeAccessCatalog {
     return null;
   }
 
+  ProductMetadata? findLibraryByIdentity({
+    required String name,
+    String? regKey,
+  }) => _findLibraryByIdentity(name: name, regKey: regKey);
+
+  /// Matches a folder name (for `.nicnt`-less Open-Kontakt folders) against
+  /// `NativeAccess.xml` by exact name, stripped release tag (`KONTAKT ONLY`),
+  /// or `<Company> - <Name>` / `<Company> <Name>`.
+  ProductMetadata? findLibraryByFolderHint(String rawFolderName) {
+    final trimmed = rawFolderName.trim();
+    if (trimmed.isEmpty) return null;
+
+    final candidates = <String>[trimmed];
+    final stripped = stripFolderReleaseTags(trimmed);
+    if (stripped.isNotEmpty && stripped != trimmed) {
+      candidates.add(stripped);
+    }
+    final baseForDigits = stripped.isNotEmpty ? stripped : trimmed;
+    final withoutDigits = baseForDigits
+        .replaceFirst(_leadingAnyDigits, '')
+        .trim();
+    if (withoutDigits.isNotEmpty && withoutDigits != baseForDigits) {
+      candidates.add(withoutDigits);
+    }
+
+    for (final candidate in candidates) {
+      final byIdentity = _librariesByIdentity[candidate.toLowerCase()];
+      if (byIdentity != null) return byIdentity;
+    }
+
+    for (final candidate in candidates) {
+      final candidateLower = candidate.toLowerCase();
+      for (final product in _libraryProducts) {
+        final companyRaw = product.company?.trim();
+        final productName = product.name.trim();
+        if (companyRaw == null ||
+            companyRaw.isEmpty ||
+            productName.length < 3) {
+          continue;
+        }
+        for (final prefix in _companyPrefixes(companyRaw)) {
+          for (final pattern in <String>[
+            '$prefix - ${productName.toLowerCase()}',
+            '$prefix ${productName.toLowerCase()}',
+          ]) {
+            if (candidateLower == pattern) {
+              return product;
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  static String stripFolderReleaseTags(String raw) {
+    var cleaned = raw.trim();
+    final withoutIndex = cleaned.replaceFirst(_leadingIndexNoise, '').trim();
+    if (withoutIndex.isNotEmpty && !RegExp(r'^\d+$').hasMatch(withoutIndex)) {
+      cleaned = withoutIndex;
+    }
+    while (true) {
+      final next = cleaned.replaceFirst(_trailingReleaseNoise, '').trim();
+      if (next.isEmpty || next == cleaned) break;
+      cleaned = next;
+    }
+    return cleaned;
+  }
+
+  static Iterable<String> _companyPrefixes(String company) sync* {
+    final lower = company.trim().toLowerCase();
+    if (lower.isEmpty) return;
+    yield lower;
+    final strippedLegal = lower
+        .replaceFirst(
+          RegExp(
+            r'\s+(?:gmbh|inc\.?|ltd\.?|llc|bv|b\.v\.|audio|music|instruments)$',
+          ),
+          '',
+        )
+        .trim();
+    if (strippedLegal.isNotEmpty && strippedLegal != lower) {
+      yield strippedLegal;
+    }
+  }
+
+  bool isSnpidReserved(String snpid) => ownerOfSnpid(snpid) != null;
+
+  ProductMetadata? ownerOfSnpid(String snpid) {
+    for (final code in _snpidTokens(snpid)) {
+      final owner = _librariesBySnpid[code] ?? _nonLibrariesBySnpid[code];
+      if (owner != null) return owner;
+    }
+    return null;
+  }
+
+  static String primarySnpidCode(String snpid) {
+    final clean = snpid.trim();
+    if (clean.length > 3 && clean.length % 3 == 0) {
+      return clean.substring(0, 3);
+    }
+    return clean;
+  }
+
   List<KontaktLibrary> applyTo(List<KontaktLibrary> libraries) {
     return [for (final library in libraries) _applyToLibrary(library)];
   }
@@ -108,9 +234,10 @@ class NativeAccessCatalog {
     final hasActualSnpid = actualSnpid != null && actualSnpid.isNotEmpty;
 
     if (identityMatch != null) {
+      final canonicalCatalogSnpid = primarySnpidCode(identityMatch.snpid);
       if (hasActualSnpid && !_snpidMatches(actualSnpid, identityMatch.snpid)) {
         return library.copyWith(
-          catalogSnpid: identityMatch.snpid,
+          catalogSnpid: canonicalCatalogSnpid,
           minimumKontaktVersion:
               library.minimumKontaktVersion ??
               identityMatch.minimumKontaktVersion,
@@ -123,7 +250,7 @@ class NativeAccessCatalog {
               code: 'catalog_snpid_mismatch',
               message:
                   'SNPID "$actualSnpid" conflicts with NativeAccess.xml '
-                  '(expected "${identityMatch.snpid}" — Kontakt hides this '
+                  '(expected "$canonicalCatalogSnpid" — Kontakt hides this '
                   'library).',
               severity: IssueSeverity.warning,
             ),
@@ -132,7 +259,7 @@ class NativeAccessCatalog {
       }
       if (library.hasServiceCenter) return library;
       return library.copyWith(
-        snpid: library.snpid ?? identityMatch.snpid,
+        snpid: library.snpid ?? canonicalCatalogSnpid,
         minimumKontaktVersion:
             library.minimumKontaktVersion ??
             identityMatch.minimumKontaktVersion,
@@ -142,26 +269,19 @@ class NativeAccessCatalog {
 
     if (hasActualSnpid) {
       final normalizedSnpid = actualSnpid.toLowerCase();
-      final snpidMatch = _librariesBySnpid[normalizedSnpid];
-      if (snpidMatch != null) {
-        if (library.hasServiceCenter) return library;
+      final collidingOwner =
+          _librariesBySnpid[normalizedSnpid] ??
+          _nonLibrariesBySnpid[normalizedSnpid];
+      if (collidingOwner != null) {
         return library.copyWith(
-          minimumKontaktVersion:
-              library.minimumKontaktVersion ?? snpidMatch.minimumKontaktVersion,
-          sources: {...library.sources, RegistrationSource.nativeAccessCatalog},
-        );
-      }
-      final nonLibraryOwner = _nonLibrariesBySnpid[normalizedSnpid];
-      if (nonLibraryOwner != null) {
-        return library.copyWith(
-          catalogConflictOwner: nonLibraryOwner.name,
+          catalogConflictOwner: collidingOwner.name,
           issues: [
             ...library.issues,
             LibraryIssue(
               code: 'catalog_snpid_collision',
               message:
                   'SNPID "$actualSnpid" is already reserved in '
-                  'NativeAccess.xml by "${nonLibraryOwner.name}" — Kontakt '
+                  'NativeAccess.xml by "${collidingOwner.name}" — Kontakt '
                   'may hide this library.',
               severity: IssueSeverity.warning,
             ),
@@ -184,6 +304,9 @@ class NativeAccessCatalog {
     }
     return null;
   }
+
+  static bool snpidMatchesCatalog(String actual, String catalogSnpid) =>
+      _snpidMatches(actual, catalogSnpid);
 
   static bool _snpidMatches(String actual, String catalogSnpid) {
     final normalizedActual = actual.trim().toLowerCase();

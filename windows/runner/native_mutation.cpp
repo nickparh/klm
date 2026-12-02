@@ -1665,7 +1665,8 @@ bool ApplyRegistryPlan(const MutationPlan& plan, REGSAM view) {
     return !failed;
   }
   // Write both hives so Kontakt reads the same fresh values whether the
-  // library was registered machine-wide or per-user.
+  // library was registered machine-wide or per-user, and refresh any already
+  // loaded user profile hive under HKEY_USERS when elevated under another SID.
   for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
     ScopedRegistryKey root = OpenNativeInstrumentsRoot(
         view, KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, true, hive);
@@ -1687,6 +1688,26 @@ bool ApplyRegistryPlan(const MutationPlan& plan, REGSAM view) {
             reinterpret_cast<const BYTE*>(&plan.visibility),
             sizeof(plan.visibility)) != ERROR_SUCCESS) {
       return false;
+    }
+  }
+  for (const RemovalRootSpec& spec : CollectRemovalRoots()) {
+    if (spec.hive != HKEY_USERS) continue;
+    ScopedRegistryKey root = OpenNativeInstrumentsRootAt(
+        spec.hive, spec.root_path, view, KEY_READ | KEY_WRITE, false);
+    if (!root) continue;
+    HKEY raw_key = nullptr;
+    if (::RegOpenKeyExW(root.get(), plan.operation.reg_key.c_str(), 0,
+                        KEY_READ | KEY_WRITE, &raw_key) != ERROR_SUCCESS) {
+      continue;
+    }
+    ScopedRegistryKey key(raw_key);
+    for (const RegistryStringValue& value : plan.registry_strings) {
+      SetRegistryString(key.get(), value.name, value.value);
+    }
+    if (plan.has_visibility) {
+      ::RegSetValueExW(key.get(), L"Visibility", 0, REG_DWORD,
+                       reinterpret_cast<const BYTE*>(&plan.visibility),
+                       sizeof(plan.visibility));
     }
   }
   return true;
@@ -1808,6 +1829,18 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
               break;
             }
             registry_backups.emplace_back(std::move(backup));
+          }
+          if (captured) {
+            for (const RemovalRootSpec& spec : CollectRemovalRoots()) {
+              if (spec.hive != HKEY_USERS) continue;
+              RegistryBackup user_backup;
+              if (CaptureRegistryBackupAtRoot(spec.hive, spec.root_path, view,
+                                              plan.operation.reg_key,
+                                              &user_backup) &&
+                  user_backup.existed) {
+                registry_backups.emplace_back(std::move(user_backup));
+              }
+            }
           }
           if (!captured) {
             success = false;

@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:kontakt_library_manager/core/metadata/product_hints_parser.dart';
+import 'package:kontakt_library_manager/core/metadata/snpid_aligner.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
+import 'package:kontakt_library_manager/features/mutations/library_candidate_scanner.dart';
 import 'package:kontakt_library_manager/platform/kontakt_platform.dart';
 
 enum InventoryLoadState { initial, loading, ready, failure }
@@ -396,8 +401,21 @@ class LibraryInventoryController extends ChangeNotifier {
 
   Future<LibraryCandidateScanResult> chooseLibraryCandidates({
     required bool allowMultiple,
-  }) {
-    return platform.chooseLibraryCandidates(allowMultiple: allowMultiple);
+  }) async {
+    final scan = await platform.chooseLibraryCandidates(
+      allowMultiple: allowMultiple,
+    );
+    if (scan.candidates.isEmpty) return scan;
+    final catalog = await platform.loadNativeAccessCatalog();
+    final aligned = SnpidAligner.alignCandidates(
+      scan.candidates,
+      catalog: catalog,
+      existingLibraries: snapshot?.libraries ?? const <KontaktLibrary>[],
+    );
+    return LibraryCandidateScanResult(
+      candidates: aligned,
+      skipped: scan.skipped,
+    );
   }
 
   Future<String?> chooseContentDirectory() {
@@ -420,6 +438,20 @@ class LibraryInventoryController extends ChangeNotifier {
             library.name.trim().toLowerCase();
   }
 
+  bool _candidateMatchesRegisteredIdentity(
+    KontaktLibraryCandidate candidate,
+    KontaktLibrary library,
+  ) {
+    final candidateKey = candidate.metadata.regKey.trim().toLowerCase();
+    final candidateName = candidate.metadata.name.trim().toLowerCase();
+    final libraryKey = (library.regKey ?? library.name).trim().toLowerCase();
+    final libraryName = library.name.trim().toLowerCase();
+    return candidateKey == libraryKey ||
+        candidateKey == libraryName ||
+        candidateName == libraryName ||
+        candidateName == libraryKey;
+  }
+
   List<KontaktLibraryCandidate> candidatesNotRegistered(
     Iterable<KontaktLibraryCandidate> candidates,
   ) {
@@ -427,7 +459,8 @@ class LibraryInventoryController extends ChangeNotifier {
     return candidates
         .where(
           (candidate) => !registeredLibraries.any(
-            (library) => candidateMatchesLibrary(candidate, library),
+            (library) =>
+                _candidateMatchesRegisteredIdentity(candidate, library),
           ),
         )
         .toList(growable: false);
@@ -519,12 +552,135 @@ class LibraryInventoryController extends ChangeNotifier {
     }
     await _runMutation(() async {
       await _ensureHelperEnabled();
-      await platform.upsertLibraries(candidatesToUpsert);
-      for (final candidate in candidatesToUpsert) {
+      final catalog = await platform.loadNativeAccessCatalog();
+      final aligned = SnpidAligner.alignCandidates(
+        candidatesToUpsert,
+        catalog: catalog,
+        existingLibraries: snapshot?.libraries ?? const <KontaktLibrary>[],
+      );
+      await platform.upsertLibraries(aligned);
+      for (final candidate in aligned) {
         _log(
           repair ? 'library_repaired' : 'library_added',
           candidate.metadata.name,
         );
+      }
+    });
+  }
+
+  /// Aligns conflicting or missing `SNPID` values of already-installed
+  /// libraries against `NativeAccess.xml` and active inventory registrations.
+  Future<void> alignLibrarySnpids(Iterable<KontaktLibrary> values) async {
+    final seenIds = <String>{};
+    final targets = <KontaktLibrary>[];
+    for (final library in values) {
+      if (library.canAlignSnpid && seenIds.add(library.id)) {
+        targets.add(library);
+      }
+    }
+    if (targets.isEmpty) return;
+
+    await _runMutation(() async {
+      await _ensureHelperEnabled();
+      final catalog = await platform.loadNativeAccessCatalog();
+      final workingLibraries = List<KontaktLibrary>.of(
+        snapshot?.libraries ?? const <KontaktLibrary>[],
+      );
+      const parser = ProductHintsParser();
+      final alignedCandidates = <KontaktLibraryCandidate>[];
+
+      for (final library in targets) {
+        final contentPath = library.contentPath!.trim();
+        KontaktLibraryCandidate? candidate;
+        try {
+          final scanned = await platform.scanLibraryCandidatesAt(contentPath);
+          if (scanned.isNotEmpty) {
+            candidate = scanned.firstWhere(
+              (item) => _candidateMatchesRegisteredIdentity(item, library),
+              orElse: () => scanned.first,
+            );
+          }
+        } on LibraryCandidateException {
+          candidate = null;
+        }
+
+        final safeName = ProductHintsParser.sanitizeSafeComponent(library.name);
+        final safeRegKey = ProductHintsParser.sanitizeSafeComponent(
+          library.regKey ?? library.name,
+        );
+        final baseCandidate =
+            candidate ??
+            KontaktLibraryCandidate(
+              contentPath: contentPath,
+              metadataPath:
+                  '$contentPath${Platform.pathSeparator}$safeName.nicnt',
+              metadata: ProductMetadata(
+                name: safeName,
+                regKey: safeRegKey,
+                snpid: library.snpid?.trim().isNotEmpty == true
+                    ? library.snpid!.trim()
+                    : '000',
+                visibility: library.visibility ?? 3,
+                minimumKontaktVersion: library.minimumKontaktVersion,
+                productType: 'Content',
+                poweredBy: 'Kontakt',
+                icon: 'kontakt',
+                applications: const <String>{'kontakt'},
+              ),
+              productHintsXml: ProductHintsParser.buildCanonicalXml(
+                name: safeName,
+                regKey: safeRegKey,
+                snpid: library.snpid?.trim().isNotEmpty == true
+                    ? library.snpid!.trim()
+                    : '000',
+                visibility: library.visibility ?? 3,
+                minimumKontaktVersion: library.minimumKontaktVersion,
+              ),
+              synthesizedNicnt: true,
+            );
+
+        // Preserve the registered Name / RegKey so upsert updates the exact
+        // existing Service Center XML, JSON manifest, and Registry subkey.
+        final normalizedCandidate =
+            (baseCandidate.metadata.name == safeName &&
+                baseCandidate.metadata.regKey == safeRegKey)
+            ? baseCandidate
+            : baseCandidate.copyWith(
+                metadata: baseCandidate.metadata.copyWith(
+                  name: safeName,
+                  regKey: safeRegKey,
+                ),
+                productHintsXml: parser.rewriteXmlIdentity(
+                  baseCandidate.productHintsXml,
+                  name: safeName,
+                  regKey: safeRegKey,
+                  snpid: baseCandidate.metadata.snpid,
+                  company: baseCandidate.metadata.company,
+                  upid: baseCandidate.metadata.upid,
+                ),
+              );
+
+        final aligned = SnpidAligner.alignCandidates(
+          <KontaktLibraryCandidate>[normalizedCandidate],
+          catalog: catalog,
+          existingLibraries: workingLibraries,
+          parser: parser,
+        ).single;
+        alignedCandidates.add(aligned);
+
+        final idx = workingLibraries.indexWhere(
+          (item) => item.id == library.id,
+        );
+        if (idx >= 0) {
+          workingLibraries[idx] = workingLibraries[idx].copyWith(
+            snpid: aligned.metadata.snpid,
+          );
+        }
+      }
+
+      await platform.upsertLibraries(alignedCandidates);
+      for (final candidate in alignedCandidates) {
+        _log('library_repaired', candidate.metadata.name);
       }
     });
   }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 import 'package:kontakt_library_manager/platform/kontakt_platform.dart';
@@ -37,6 +38,9 @@ class UnsupportedKontaktPlatform implements KontaktPlatform {
   }
 
   @override
+  Future<NativeAccessCatalog?> loadNativeAccessCatalog() async => null;
+
+  @override
   Future<void> saveClassicLibraryOrder(List<KontaktLibrary> libraries) =>
       _unsupported();
 
@@ -44,6 +48,11 @@ class UnsupportedKontaktPlatform implements KontaktPlatform {
   Future<LibraryCandidateScanResult> chooseLibraryCandidates({
     required bool allowMultiple,
   }) => _unsupported();
+
+  @override
+  Future<List<KontaktLibraryCandidate>> scanLibraryCandidatesAt(
+    String directoryPath,
+  ) => _unsupported();
 
   @override
   Future<String?> chooseContentDirectory() => _unsupported();

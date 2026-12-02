@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
 import 'package:kontakt_library_manager/core/metadata/product_hints_parser.dart';
+import 'package:kontakt_library_manager/core/metadata/snpid_aligner.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 
@@ -27,8 +29,8 @@ class LibraryCandidateException implements Exception {
 class LibraryCandidateScanner {
   const LibraryCandidateScanner() : _parser = const ProductHintsParser();
 
-  static const _maxDepth = 4;
-  static const _maxDirectories = 2500;
+  static const _maxDepth = 6;
+  static const _maxDirectories = 6000;
   static const _contentDirectoryNames = {
     'instruments',
     'samples',
@@ -37,9 +39,21 @@ class LibraryCandidateScanner {
     'resource',
     'resources',
   };
+  static const _instrumentContainerNames = {
+    'instruments',
+    'multis',
+    'patches',
+    'programs',
+    'snapshots',
+    'nki',
+    'nkm',
+    'performances',
+    'performance',
+  };
   static const _skipDirectoryNames = {
     'samples',
     'instruments',
+    'multis',
     'sounds',
     'data',
     'resource',
@@ -47,6 +61,10 @@ class LibraryCandidateScanner {
     'wav',
     'ncw',
     'waves',
+    'documentation',
+    'docs',
+    'manual',
+    'manuals',
     '.git',
     '.svn',
     '__macosx',
@@ -59,8 +77,10 @@ class LibraryCandidateScanner {
   final ProductHintsParser _parser;
 
   Future<LibraryCandidateScanResult> scanDirectories(
-    Iterable<String> paths,
-  ) async {
+    Iterable<String> paths, {
+    NativeAccessCatalog? catalog,
+    Iterable<KontaktLibrary> existingLibraries = const <KontaktLibrary>[],
+  }) async {
     final selected = paths.where((path) => path.trim().isNotEmpty).toList();
     if (selected.isEmpty) return LibraryCandidateScanResult.empty;
 
@@ -94,8 +114,15 @@ class LibraryCandidateScanner {
       );
     }
 
+    final aligned = SnpidAligner.alignCandidates(
+      candidates,
+      catalog: catalog,
+      existingLibraries: existingLibraries,
+      parser: _parser,
+    );
+
     return LibraryCandidateScanResult(
-      candidates: _uniqueCandidates(candidates),
+      candidates: _uniqueCandidates(aligned),
       skipped: skipped,
     );
   }
@@ -111,10 +138,16 @@ class LibraryCandidateScanner {
     return outcome.candidates.first.metadata;
   }
 
-  Future<List<KontaktLibraryCandidate>> scanDirectory(String path) async {
+  Future<List<KontaktLibraryCandidate>> scanDirectory(
+    String path, {
+    NativeAccessCatalog? catalog,
+    Iterable<KontaktLibrary> existingLibraries = const <KontaktLibrary>[],
+  }) async {
     final directory = Directory(path);
     if (!await directory.exists()) {
-      throw LibraryCandidateException('The selected folder does not exist.');
+      throw const LibraryCandidateException(
+        'The selected folder does not exist.',
+      );
     }
     if (_isFilesystemRoot(directory.path)) {
       throw const LibraryCandidateException(
@@ -125,8 +158,24 @@ class LibraryCandidateScanner {
     final outcome = await _readLibraryFolder(directory);
     switch (outcome.kind) {
       case _FolderKind.library:
-        return outcome.candidates;
+        return SnpidAligner.alignCandidates(
+          outcome.candidates,
+          catalog: catalog,
+          existingLibraries: existingLibraries,
+          parser: _parser,
+        );
       case _FolderKind.missingMetadata:
+        final synthesized = await _detectUnindexedKontaktLibraryFolder(
+          directory,
+        );
+        if (synthesized != null) {
+          return SnpidAligner.alignCandidates(
+            <KontaktLibraryCandidate>[synthesized],
+            catalog: catalog,
+            existingLibraries: existingLibraries,
+            parser: _parser,
+          );
+        }
         throw const LibraryCandidateException(
           'The selected folder does not contain a .nicnt or *_info.nkx file.',
         );
@@ -161,31 +210,49 @@ class LibraryCandidateScanner {
     // A folder that already has .nicnt / *_info.nkx is a product root.
     // Do not search inside Reaktor or invalid metadata folders.
     if (outcome.kind != _FolderKind.missingMetadata) return;
-    if (depth >= _maxDepth) return;
 
-    try {
-      await for (final entity in directory.list(followLinks: false)) {
-        if (!budget.hasCapacity) return;
-        if (entity is! Directory) continue;
-        final name = _fileName(entity.path).toLowerCase();
-        if (name.startsWith('.') || _skipDirectoryNames.contains(name)) {
-          continue;
+    final beforeChildren = candidates.length;
+    if (depth < _maxDepth) {
+      try {
+        final childDirs = <Directory>[];
+        await for (final entity in directory.list(followLinks: false)) {
+          if (entity is! Directory) continue;
+          final name = _fileName(entity.path).toLowerCase();
+          if (name.startsWith('.') || _skipDirectoryNames.contains(name)) {
+            continue;
+          }
+          childDirs.add(entity);
         }
-        await _collectFromPath(
-          entity.path,
-          depth: depth + 1,
-          candidates: candidates,
-          budget: budget,
+        childDirs.sort(
+          (a, b) => _fileName(
+            a.path,
+          ).toLowerCase().compareTo(_fileName(b.path).toLowerCase()),
         );
+        for (final child in childDirs) {
+          if (!budget.hasCapacity) break;
+          await _collectFromPath(
+            child.path,
+            depth: depth + 1,
+            candidates: candidates,
+            budget: budget,
+          );
+        }
+      } on FileSystemException {
+        // Fall through to check whether directory itself holds .nki patches.
       }
-    } on FileSystemException {
-      return;
+    }
+
+    if (candidates.length == beforeChildren) {
+      final synthesized = await _detectUnindexedKontaktLibraryFolder(directory);
+      if (synthesized != null) {
+        candidates.add(synthesized);
+      }
     }
   }
 
   Future<_FolderRead> _readLibraryFolder(Directory directory) async {
     final nicnt = <File>[];
-    final nkx = <File>[];
+    final infoContainers = <File>[];
     try {
       await for (final entity in directory.list(followLinks: false)) {
         if (entity is! File) continue;
@@ -193,15 +260,26 @@ class LibraryCandidateScanner {
         if (name.startsWith('._')) continue;
         if (name.endsWith('.nicnt')) {
           nicnt.add(entity);
-        } else if (name.endsWith('_info.nkx')) {
-          nkx.add(entity);
+        } else if (name.endsWith('_info.nkx') || name.endsWith('_info.nkc')) {
+          infoContainers.add(entity);
         }
       }
     } on FileSystemException {
       return const _FolderRead(_FolderKind.missingMetadata);
     }
 
-    final files = nicnt.isNotEmpty ? nicnt : nkx;
+    nicnt.sort(
+      (a, b) => _fileName(
+        a.path,
+      ).toLowerCase().compareTo(_fileName(b.path).toLowerCase()),
+    );
+    infoContainers.sort(
+      (a, b) => _fileName(
+        a.path,
+      ).toLowerCase().compareTo(_fileName(b.path).toLowerCase()),
+    );
+
+    final files = nicnt.isNotEmpty ? nicnt : infoContainers;
     if (files.isEmpty) {
       return const _FolderRead(_FolderKind.missingMetadata);
     }
@@ -211,17 +289,27 @@ class LibraryCandidateScanner {
     var parseFailed = false;
     for (final file in files) {
       try {
-        final document = _parser.parseDocumentBytes(await file.readAsBytes());
-        if (!document.metadata.isKontaktLibraryMetadata) continue;
+        final stem = _stripMetadataExtension(_fileName(file.path));
+        final document = _parser.parseContainerDocumentBytes(
+          await file.readAsBytes(),
+          fallbackName: stem,
+        );
+        if (!document.metadata.isKontaktContainerMetadata) continue;
+        final isMissingPlaceholderSnpid = document.metadata.snpid == '000';
         candidates.add(
           KontaktLibraryCandidate(
             contentPath: contentPath,
             metadataPath: file.path,
             metadata: document.metadata,
             productHintsXml: document.xml,
+            patchExistingNicnt:
+                isMissingPlaceholderSnpid &&
+                file.path.toLowerCase().endsWith('.nicnt'),
           ),
         );
       } on ProductHintsException {
+        parseFailed = true;
+      } on FileSystemException {
         parseFailed = true;
       }
     }
@@ -232,6 +320,160 @@ class LibraryCandidateScanner {
       return const _FolderRead(_FolderKind.invalidMetadata);
     }
     return const _FolderRead(_FolderKind.notKontakt);
+  }
+
+  /// Detects Open-Kontakt ("KONTAKT ONLY") library folders that contain
+  /// playable `.nki` / `.nkm` patches without a `.nicnt` or `*_info.nkx` file,
+  /// preparing a synthesized `.nicnt` candidate.
+  Future<KontaktLibraryCandidate?> _detectUnindexedKontaktLibraryFolder(
+    Directory directory,
+  ) async {
+    final resolvedDirectory = await _resolveUnindexedContentDirectory(
+      directory,
+    );
+    if (_isFilesystemRoot(resolvedDirectory.path)) return null;
+    if (await _hasMetadataFiles(resolvedDirectory)) return null;
+    if (!await _containsPlayableKontaktPatch(resolvedDirectory)) return null;
+
+    final rawFolderName = _fileName(resolvedDirectory.path);
+    final strippedName = NativeAccessCatalog.stripFolderReleaseTags(
+      rawFolderName,
+    );
+    final displaySeed = strippedName.isNotEmpty ? strippedName : rawFolderName;
+    final safeName = ProductHintsParser.sanitizeSafeComponent(displaySeed);
+    if (safeName.isEmpty || KontaktLibrary.isKontaktEngineIdentity(safeName)) {
+      return null;
+    }
+
+    final contentPath = await resolvedDirectory.resolveSymbolicLinks();
+    final placeholderSnpid = '000';
+    final xml = ProductHintsParser.buildCanonicalXml(
+      name: safeName,
+      regKey: safeName,
+      snpid: placeholderSnpid,
+      company: safeName,
+    );
+    final metadata = ProductMetadata(
+      name: safeName,
+      regKey: safeName,
+      snpid: placeholderSnpid,
+      visibility: 3,
+      authSystem: 'RAS2',
+      productType: 'Content',
+      company: safeName,
+      poweredBy: 'Kontakt',
+      icon: 'kontakt',
+      applications: const <String>{'kontakt'},
+    );
+    return KontaktLibraryCandidate(
+      contentPath: contentPath,
+      metadataPath: '$contentPath${Platform.pathSeparator}$safeName.nicnt',
+      metadata: metadata,
+      productHintsXml: xml,
+      synthesizedNicnt: true,
+    );
+  }
+
+  Future<Directory> _resolveUnindexedContentDirectory(
+    Directory directory,
+  ) async {
+    final folderLower = _fileName(directory.path).toLowerCase();
+    if (!_instrumentContainerNames.contains(folderLower)) return directory;
+    final parent = directory.parent;
+    if (parent.path == directory.path || _isFilesystemRoot(parent.path)) {
+      return directory;
+    }
+    if (await _hasLibraryContent(parent)) return parent;
+    return directory;
+  }
+
+  Future<bool> _containsPlayableKontaktPatch(Directory directory) async {
+    final subdirsToInspect = <Directory>[];
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        final name = _fileName(entity.path).toLowerCase();
+        if (name.startsWith('._')) continue;
+        if (entity is File) {
+          if (name.endsWith('.nki') || name.endsWith('.nkm')) return true;
+        } else if (entity is Directory) {
+          if (_looksLikeInstrumentSubfolder(name)) {
+            subdirsToInspect.add(entity);
+          }
+        }
+      }
+    } on FileSystemException {
+      return false;
+    }
+
+    var budget = 250;
+    for (final subdir in subdirsToInspect) {
+      if (await _findPatchInSubtree(
+        subdir,
+        depthLeft: 4,
+        budget: () => budget-- > 0,
+      )) {
+        return true;
+      }
+      if (budget <= 0) break;
+    }
+    return false;
+  }
+
+  bool _looksLikeInstrumentSubfolder(String lowerName) {
+    if (_instrumentContainerNames.contains(lowerName)) return true;
+    for (final token in const [
+      'instrument',
+      'multi',
+      'patch',
+      'program',
+      'snapshot',
+      'preset',
+    ]) {
+      if (lowerName.contains(token)) return true;
+    }
+    return false;
+  }
+
+  Future<bool> _findPatchInSubtree(
+    Directory directory, {
+    required int depthLeft,
+    required bool Function() budget,
+  }) async {
+    if (depthLeft < 0 || !budget()) return false;
+    final children = <Directory>[];
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        final name = _fileName(entity.path).toLowerCase();
+        if (name.startsWith('._') || name.startsWith('.')) continue;
+        if (entity is File) {
+          if (name.endsWith('.nki') || name.endsWith('.nkm')) return true;
+        } else if (entity is Directory && depthLeft > 0) {
+          children.add(entity);
+        }
+      }
+    } on FileSystemException {
+      return false;
+    }
+    for (final child in children) {
+      if (await _findPatchInSubtree(
+        child,
+        depthLeft: depthLeft - 1,
+        budget: budget,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String _stripMetadataExtension(String fileName) {
+    final lower = fileName.toLowerCase();
+    for (final suffix in const ['_info.nkx', '_info.nkc', '.nicnt']) {
+      if (lower.endsWith(suffix) && fileName.length > suffix.length) {
+        return fileName.substring(0, fileName.length - suffix.length);
+      }
+    }
+    return fileName;
   }
 
   Future<String> _resolveContentPath(Directory metadataDirectory) async {
@@ -256,7 +498,11 @@ class LibraryCandidateScanner {
         if (entity is! File) continue;
         final name = _fileName(entity.path).toLowerCase();
         if (name.startsWith('._')) continue;
-        if (name.endsWith('.nicnt') || name.endsWith('_info.nkx')) return true;
+        if (name.endsWith('.nicnt') ||
+            name.endsWith('_info.nkx') ||
+            name.endsWith('_info.nkc')) {
+          return true;
+        }
       }
     } on FileSystemException {
       return false;
@@ -275,9 +521,11 @@ class LibraryCandidateScanner {
         if (entity is! File) continue;
         if (name.endsWith('.nki') ||
             name.endsWith('.nkm') ||
-            name.endsWith('.nkc') ||
             name.endsWith('.ncw') ||
             name.endsWith('.wav')) {
+          return true;
+        }
+        if (name.endsWith('.nkc') && !name.endsWith('_info.nkc')) {
           return true;
         }
         if (name.endsWith('.nkx') && !name.endsWith('_info.nkx')) {
@@ -333,7 +581,13 @@ class LibraryCandidateScanner {
     return RegExp(r'^[a-zA-Z]:/?$').hasMatch(normalized);
   }
 
-  String _fileName(String path) => path.replaceAll('\\', '/').split('/').last;
+  String _fileName(String path) {
+    var clean = path.replaceAll('\\', '/');
+    while (clean.length > 1 && clean.endsWith('/')) {
+      clean = clean.substring(0, clean.length - 1);
+    }
+    return clean.split('/').last;
+  }
 }
 
 class _ScanBudget {

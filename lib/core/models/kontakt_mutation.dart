@@ -16,12 +16,34 @@ class KontaktLibraryCandidate {
     required this.metadataPath,
     required this.metadata,
     required this.productHintsXml,
+    this.synthesizedNicnt = false,
+    this.patchExistingNicnt = false,
   });
 
   final String contentPath;
   final String metadataPath;
   final ProductMetadata metadata;
   final String productHintsXml;
+  final bool synthesizedNicnt;
+  final bool patchExistingNicnt;
+
+  KontaktLibraryCandidate copyWith({
+    String? contentPath,
+    String? metadataPath,
+    ProductMetadata? metadata,
+    String? productHintsXml,
+    bool? synthesizedNicnt,
+    bool? patchExistingNicnt,
+  }) {
+    return KontaktLibraryCandidate(
+      contentPath: contentPath ?? this.contentPath,
+      metadataPath: metadataPath ?? this.metadataPath,
+      metadata: metadata ?? this.metadata,
+      productHintsXml: productHintsXml ?? this.productHintsXml,
+      synthesizedNicnt: synthesizedNicnt ?? this.synthesizedNicnt,
+      patchExistingNicnt: patchExistingNicnt ?? this.patchExistingNicnt,
+    );
+  }
 
   Map<String, Object> toUpsertRequest() => {
     'version': 1,

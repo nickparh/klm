@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
+import 'package:kontakt_library_manager/core/metadata/nicnt_container.dart';
 import 'package:kontakt_library_manager/core/metadata/product_hints_parser.dart';
+import 'package:kontakt_library_manager/core/metadata/snpid_aligner.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 import 'package:kontakt_library_manager/core/validation/library_validator.dart';
@@ -49,6 +51,14 @@ class MacOSKontaktPlatform implements KontaktPlatform {
     registryLayoutVerified: true,
     canManageClassicOrder: true,
   );
+
+  @override
+  Future<NativeAccessCatalog?> loadNativeAccessCatalog() {
+    return NativeAccessCatalog.load(
+      Directory(serviceCenterPath),
+      parser: _parser,
+    );
+  }
 
   @override
   Future<InventorySnapshot> scanLibraries() async {
@@ -495,7 +505,16 @@ class MacOSKontaktPlatform implements KontaktPlatform {
           'allowMultiple': allowMultiple,
         }) ??
         const <String>[];
-    return _candidateScanner.scanDirectories(paths);
+    final catalog = await loadNativeAccessCatalog();
+    return _candidateScanner.scanDirectories(paths, catalog: catalog);
+  }
+
+  @override
+  Future<List<KontaktLibraryCandidate>> scanLibraryCandidatesAt(
+    String directoryPath,
+  ) async {
+    final catalog = await loadNativeAccessCatalog();
+    return _candidateScanner.scanDirectory(directoryPath, catalog: catalog);
   }
 
   @override
@@ -512,20 +531,36 @@ class MacOSKontaktPlatform implements KontaktPlatform {
   @override
   Future<KontaktMutationResult> upsertLibrary(
     KontaktLibraryCandidate candidate,
-  ) {
-    return _executeMutation(candidate.toUpsertRequest());
+  ) async {
+    final catalog = await loadNativeAccessCatalog();
+    final aligned = SnpidAligner.alignCandidates(
+      <KontaktLibraryCandidate>[candidate],
+      catalog: catalog,
+      parser: _parser,
+    ).single;
+    await NicntContainer.materializeCandidateOnDisk(aligned);
+    return _executeMutation(aligned.toUpsertRequest());
   }
 
   @override
   Future<List<KontaktMutationResult>> upsertLibraries(
     List<KontaktLibraryCandidate> candidates,
-  ) {
-    if (candidates.isEmpty) return Future.value(const []);
-    if (candidates.length == 1) {
-      return upsertLibrary(candidates.single).then((result) => [result]);
+  ) async {
+    if (candidates.isEmpty) return const [];
+    final catalog = await loadNativeAccessCatalog();
+    final aligned = SnpidAligner.alignCandidates(
+      candidates,
+      catalog: catalog,
+      parser: _parser,
+    );
+    if (aligned.length == 1) {
+      return [await upsertLibrary(aligned.single)];
+    }
+    for (final candidate in aligned) {
+      await NicntContainer.materializeCandidateOnDisk(candidate);
     }
     return _executeMutations(
-      candidates.map((candidate) => candidate.toUpsertRequest()).toList(),
+      aligned.map((candidate) => candidate.toUpsertRequest()).toList(),
     );
   }
 

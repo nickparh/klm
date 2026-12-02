@@ -1,3 +1,4 @@
+import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 
@@ -50,6 +51,8 @@ abstract class KontaktPlatform {
 
   Future<InventorySnapshot> scanLibraries();
 
+  Future<NativeAccessCatalog?> loadNativeAccessCatalog() async => null;
+
   Future<void> revealInFileManager(String path);
 
   Future<void> saveClassicLibraryOrder(List<KontaktLibrary> libraries);
@@ -61,6 +64,10 @@ abstract class KontaktPlatform {
   Future<LibraryCandidateScanResult> chooseLibraryCandidates({
     required bool allowMultiple,
   });
+
+  Future<List<KontaktLibraryCandidate>> scanLibraryCandidatesAt(
+    String directoryPath,
+  ) async => const <KontaktLibraryCandidate>[];
 
   Future<String?> chooseContentDirectory();
 

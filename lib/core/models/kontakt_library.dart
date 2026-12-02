@@ -133,6 +133,22 @@ class KontaktLibrary {
     return path != null && path.isNotEmpty && Directory(path).existsSync();
   }
 
+  static const Set<String> snpidIssueCodes = <String>{
+    'catalog_snpid_mismatch',
+    'catalog_snpid_collision',
+    'duplicate_snpid',
+    'missing_snpid',
+  };
+
+  bool get needsSnpidAlignment =>
+      issues.any((issue) => snpidIssueCodes.contains(issue.code));
+
+  bool get canAlignSnpid =>
+      needsSnpidAlignment &&
+      contentPath != null &&
+      contentPath!.trim().isNotEmpty &&
+      !issues.any((issue) => issue.code == 'content_offline');
+
   LibraryHealth get health {
     if (issues.any((issue) => issue.severity == IssueSeverity.error)) {
       return LibraryHealth.error;
@@ -249,5 +265,90 @@ class ProductMetadata {
     // Older third-party Kontakt libraries commonly expose only Type=Content.
     // Keep accepting them when no engine-specific marker contradicts it.
     return normalizedType == 'content';
+  }
+
+  static const Set<String> _nonLibraryProductTypes = <String>{
+    'app',
+    'application',
+    'plugin',
+    'effect',
+    'utility',
+    'bundle',
+    'driver',
+    'firmware',
+  };
+
+  /// Relaxed classification for files inside Kontakt-specific `.nicnt`,
+  /// `*_info.nkx`, and `*_info.nkc` containers, where third-party generators
+  /// frequently omit `<Type>` or use custom labels like `3rdparty`/`Library`.
+  bool get isKontaktContainerMetadata {
+    if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+        KontaktLibrary.isKontaktEngineIdentity(regKey)) {
+      return false;
+    }
+
+    final normalizedType = productType?.trim().toLowerCase();
+    if (normalizedType != null &&
+        normalizedType.isNotEmpty &&
+        _nonLibraryProductTypes.contains(normalizedType)) {
+      return false;
+    }
+
+    final normalizedApplications = applications
+        .map((application) => application.trim().toLowerCase())
+        .where((application) => application.isNotEmpty)
+        .toSet();
+    if (normalizedApplications.isNotEmpty) {
+      return normalizedApplications.contains('kontakt');
+    }
+
+    final normalizedPoweredBy = poweredBy?.trim().toLowerCase();
+    if (normalizedPoweredBy?.isNotEmpty == true) {
+      return normalizedPoweredBy!.contains('kontakt');
+    }
+
+    final normalizedIcon = icon?.trim().toLowerCase();
+    if (normalizedIcon != null &&
+        normalizedIcon.isNotEmpty &&
+        normalizedIcon == 'reaktor') {
+      return false;
+    }
+
+    return true;
+  }
+
+  ProductMetadata copyWith({
+    String? name,
+    String? regKey,
+    String? snpid,
+    int? visibility,
+    String? hu,
+    String? jdx,
+    String? upid,
+    String? authSystem,
+    String? minimumKontaktVersion,
+    String? productType,
+    String? company,
+    String? poweredBy,
+    String? icon,
+    Set<String>? applications,
+  }) {
+    return ProductMetadata(
+      name: name ?? this.name,
+      regKey: regKey ?? this.regKey,
+      snpid: snpid ?? this.snpid,
+      visibility: visibility ?? this.visibility,
+      hu: hu ?? this.hu,
+      jdx: jdx ?? this.jdx,
+      upid: upid ?? this.upid,
+      authSystem: authSystem ?? this.authSystem,
+      minimumKontaktVersion:
+          minimumKontaktVersion ?? this.minimumKontaktVersion,
+      productType: productType ?? this.productType,
+      company: company ?? this.company,
+      poweredBy: poweredBy ?? this.poweredBy,
+      icon: icon ?? this.icon,
+      applications: applications ?? this.applications,
+    );
   }
 }

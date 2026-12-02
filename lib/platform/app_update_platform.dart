@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -79,10 +78,6 @@ class WindowsAppUpdatePlatform implements AppUpdatePlatform {
   static const _channel = MethodChannel(
     'com.juanayala.kontaktLibraryManager/updates',
   );
-  static final _feedUri = Uri.https(
-    'raw.githubusercontent.com',
-    '/cloinse/klm/main/updates/appcast-windows.xml',
-  );
 
   @override
   Future<AppUpdateInfo> getInfo() async {
@@ -95,34 +90,7 @@ class WindowsAppUpdatePlatform implements AppUpdatePlatform {
   }
 
   @override
-  Future<AvailableAppUpdate?> probeForUpdates() async {
-    final info = await getInfo();
-    if (!info.configured || info.currentVersion.isEmpty) return null;
-
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    try {
-      final request = await client.getUrl(_feedUri);
-      request.headers.set(
-        HttpHeaders.userAgentHeader,
-        'Kontakt Library Manager/${info.currentVersion} (Windows)',
-      );
-      final response = await request.close().timeout(
-        const Duration(seconds: 8),
-      );
-      if (response.statusCode != HttpStatus.ok) return null;
-      final appcast = await utf8.decoder
-          .bind(response)
-          .join()
-          .timeout(const Duration(seconds: 8));
-      return windowsAppcastAvailableUpdate(
-        appcast,
-        currentVersion: info.currentVersion,
-        currentBuild: info.currentBuild,
-      );
-    } finally {
-      client.close(force: true);
-    }
-  }
+  Future<AvailableAppUpdate?> probeForUpdates() async => null;
 
   @override
   Future<void> installUpdate() => _channel.invokeMethod<void>('installUpdate');

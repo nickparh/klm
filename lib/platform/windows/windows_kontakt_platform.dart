@@ -6,7 +6,9 @@ import 'package:file_selector_platform_interface/file_selector_platform_interfac
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
+import 'package:kontakt_library_manager/core/metadata/nicnt_container.dart';
 import 'package:kontakt_library_manager/core/metadata/product_hints_parser.dart';
+import 'package:kontakt_library_manager/core/metadata/snpid_aligner.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 import 'package:kontakt_library_manager/core/validation/library_validator.dart';
@@ -56,6 +58,22 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     registryLayoutVerified: true,
     canManageClassicOrder: true,
   );
+
+  Directory get _serviceCenterDirectory {
+    final programFiles =
+        Platform.environment['PROGRAMFILES'] ?? r'C:\Program Files';
+    return Directory(
+      serviceCenterPath ??
+          '$programFiles${Platform.pathSeparator}Common Files'
+              '${Platform.pathSeparator}Native Instruments'
+              '${Platform.pathSeparator}Service Center',
+    );
+  }
+
+  @override
+  Future<NativeAccessCatalog?> loadNativeAccessCatalog() {
+    return NativeAccessCatalog.load(_serviceCenterDirectory, parser: _parser);
+  }
 
   @override
   Future<InventorySnapshot> scanLibraries() async {
@@ -784,7 +802,19 @@ class WindowsKontaktPlatform implements KontaktPlatform {
               options,
             ),
           ];
-    return _candidateScanner.scanDirectories(paths.whereType<String>());
+    final catalog = await loadNativeAccessCatalog();
+    return _candidateScanner.scanDirectories(
+      paths.whereType<String>(),
+      catalog: catalog,
+    );
+  }
+
+  @override
+  Future<List<KontaktLibraryCandidate>> scanLibraryCandidatesAt(
+    String directoryPath,
+  ) async {
+    final catalog = await loadNativeAccessCatalog();
+    return _candidateScanner.scanDirectory(directoryPath, catalog: catalog);
   }
 
   @override
@@ -1090,6 +1120,12 @@ class WindowsKontaktPlatform implements KontaktPlatform {
   Future<KontaktMutationResult> upsertLibrary(
     KontaktLibraryCandidate candidate,
   ) async {
+    final catalog = await loadNativeAccessCatalog();
+    final aligned = SnpidAligner.alignCandidates(
+      <KontaktLibraryCandidate>[candidate],
+      catalog: catalog,
+      parser: _parser,
+    ).single;
     if (_portableMode) {
       final rootPath = portableSupport.rootPath;
       if (rootPath == null) {
@@ -1097,15 +1133,17 @@ class WindowsKontaktPlatform implements KontaktPlatform {
           'La ruta de Kontakt Portable no está configurada.',
         );
       }
-      await PortableSettingsStore(rootPath).upsert(candidate);
+      await NicntContainer.materializeCandidateOnDisk(aligned);
+      await PortableSettingsStore(rootPath).upsert(aligned);
       return KontaktMutationResult(
         operation: KontaktMutationType.upsert,
-        libraryName: candidate.metadata.name,
+        libraryName: aligned.metadata.name,
         changedPaths: [PortableSettingsStore(rootPath).settingsPath],
       );
     }
     await _ensureKontaktClosed();
-    return _executeMutation(candidate.toUpsertRequest());
+    await NicntContainer.materializeCandidateOnDisk(aligned);
+    return _executeMutation(aligned.toUpsertRequest());
   }
 
   @override
@@ -1113,16 +1151,25 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     List<KontaktLibraryCandidate> candidates,
   ) async {
     if (candidates.isEmpty) return const [];
-    if (_portableMode || candidates.length == 1) {
+    final catalog = await loadNativeAccessCatalog();
+    final aligned = SnpidAligner.alignCandidates(
+      candidates,
+      catalog: catalog,
+      parser: _parser,
+    );
+    if (_portableMode || aligned.length == 1) {
       final results = <KontaktMutationResult>[];
-      for (final candidate in candidates) {
+      for (final candidate in aligned) {
         results.add(await upsertLibrary(candidate));
       }
       return results;
     }
     await _ensureKontaktClosed();
+    for (final candidate in aligned) {
+      await NicntContainer.materializeCandidateOnDisk(candidate);
+    }
     return _executeMutations(
-      candidates.map((candidate) => candidate.toUpsertRequest()).toList(),
+      aligned.map((candidate) => candidate.toUpsertRequest()).toList(),
     );
   }
 

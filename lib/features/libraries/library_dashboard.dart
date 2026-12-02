@@ -234,9 +234,6 @@ class _LibraryDashboardState extends State<LibraryDashboard> {
     DashboardSection.settings => _SettingsView(
       localeController: widget.localeController,
       themeController: widget.themeController,
-      updatePlatform: widget.updatePlatform,
-      feedbackService: widget.feedbackService,
-      onCheckForUpdates: _checkForUpdates,
       portableSupport: widget.portableSupport,
     ),
   };
@@ -846,6 +843,58 @@ class _LibraryActionController {
         context,
         () => controller.relocateLibrary(library, path),
       );
+    } catch (error) {
+      if (context.mounted) await _showMutationError(context, error);
+    }
+  }
+
+  Future<void> alignSnpids(
+    BuildContext context,
+    List<KontaktLibrary> libraries,
+  ) async {
+    final targets = libraries
+        .where((library) => library.canAlignSnpid)
+        .toList(growable: false);
+    if (targets.isEmpty) return;
+    try {
+      final confirmed =
+          await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              key: const ValueKey('confirm-align-snpid-dialog'),
+              icon: const Icon(Icons.auto_fix_high_rounded),
+              title: Text(context.l10n.tr('confirmAlignSnpidTitle')),
+              content: SizedBox(
+                width: 500,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 360),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      Text(context.l10n.tr('confirmAlignSnpidMessage')),
+                      const SizedBox(height: 12),
+                      for (final library in targets)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.tag_rounded, size: 18),
+                          title: Text(library.name),
+                          subtitle: Text(
+                            library.catalogSnpid != null
+                                ? '${library.snpid ?? '—'} → ${library.catalogSnpid}'
+                                : (library.snpid ?? '—'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: _confirmationActions(context),
+            ),
+          ) ??
+          false;
+      if (!confirmed || !context.mounted) return;
+      await runMutation(context, () => controller.alignLibrarySnpids(targets));
     } catch (error) {
       if (context.mounted) await _showMutationError(context, error);
     }
@@ -1717,6 +1766,8 @@ class _InventoryViewState extends State<_InventoryView> {
       onSelectionChanged: controller.mutationInProgress
           ? null
           : (selected) => controller.setLibrarySelected(library.id, selected),
+      onAlignSnpid: () =>
+          actions.alignSnpids(context, <KontaktLibrary>[library]),
       onRepair: () => actions.repairLibrary(context, library),
       onRelocate: () => actions.relocateLibrary(context, library),
       onRemove: () => actions.removeLibrary(context, library),
@@ -1847,6 +1898,7 @@ class _SelectedLibraryDragRow extends StatelessWidget {
           ),
           onReveal: () {},
           onDiagnose: () {},
+          onAlignSnpid: () {},
           onRepair: () {},
           onRelocate: () {},
           onRemove: () {},
@@ -2205,6 +2257,7 @@ class _LibraryCard extends StatelessWidget {
     required this.library,
     required this.onReveal,
     required this.onDiagnose,
+    required this.onAlignSnpid,
     required this.onRepair,
     required this.onRelocate,
     required this.onRemove,
@@ -2216,6 +2269,7 @@ class _LibraryCard extends StatelessWidget {
   final KontaktLibrary library;
   final VoidCallback onReveal;
   final VoidCallback onDiagnose;
+  final VoidCallback onAlignSnpid;
   final VoidCallback onRepair;
   final VoidCallback onRelocate;
   final VoidCallback onRemove;
@@ -2309,11 +2363,22 @@ class _LibraryCard extends StatelessWidget {
             onSelected: (value) {
               if (value == 'reveal') onReveal();
               if (value == 'diagnose') onDiagnose();
+              if (value == 'alignSnpid') onAlignSnpid();
               if (value == 'repair') onRepair();
               if (value == 'relocate') onRelocate();
               if (value == 'remove') onRemove();
             },
             itemBuilder: (_) => [
+              if (library.canAlignSnpid)
+                PopupMenuItem(
+                  value: 'alignSnpid',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.auto_fix_high_rounded),
+                    title: Text(context.l10n.tr('alignSnpid')),
+                  ),
+                ),
               if (library.contentPath != null)
                 PopupMenuItem(
                   value: 'reveal',
@@ -2515,6 +2580,9 @@ class _DiagnosticsView extends StatelessWidget {
             .where((library) => library.issues.isNotEmpty)
             .toList() ??
         const <KontaktLibrary>[];
+    final alignableLibraries = libraries
+        .where((library) => library.canAlignSnpid)
+        .toList(growable: false);
     return Padding(
       padding: const EdgeInsets.fromLTRB(28, 24, 28, 20),
       child: Column(
@@ -2524,6 +2592,21 @@ class _DiagnosticsView extends StatelessWidget {
             eyebrow: context.l10n.tr('diagnosticsEyebrow'),
             title: context.l10n.tr('diagnosticsTitle'),
             subtitle: context.l10n.tr('diagnosticsSubtitle'),
+            actions: [
+              if (alignableLibraries.isNotEmpty)
+                FilledButton.icon(
+                  key: const ValueKey('align-all-snpids-button'),
+                  onPressed: controller.mutationInProgress
+                      ? null
+                      : () => actions.alignSnpids(context, alignableLibraries),
+                  icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                  label: Text(
+                    context.l10n.format('alignAllSnpids', {
+                      'count': alignableLibraries.length,
+                    }),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 24),
           Expanded(
@@ -2683,12 +2766,25 @@ class _DiagnosticActionsMenu extends StatelessWidget {
       tooltip: context.l10n.tr('actions'),
       icon: Icon(Icons.more_horiz_rounded, color: context.klmColors.mutedIcon),
       onSelected: (value) {
+        if (value == 'alignSnpid') {
+          actions.alignSnpids(context, <KontaktLibrary>[library]);
+        }
         if (value == 'reveal') actions.revealLibrary(context, library);
         if (value == 'repair') actions.repairLibrary(context, library);
         if (value == 'relocate') actions.relocateLibrary(context, library);
         if (value == 'remove') actions.removeLibrary(context, library);
       },
       itemBuilder: (_) => [
+        if (library.canAlignSnpid)
+          PopupMenuItem(
+            value: 'alignSnpid',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.auto_fix_high_rounded),
+              title: Text(context.l10n.tr('alignSnpid')),
+            ),
+          ),
         if (library.contentPath != null)
           PopupMenuItem(
             value: 'reveal',
@@ -2812,17 +2908,11 @@ class _SettingsView extends StatelessWidget {
   const _SettingsView({
     required this.localeController,
     required this.themeController,
-    required this.updatePlatform,
-    required this.feedbackService,
-    required this.onCheckForUpdates,
     this.portableSupport,
   });
 
   final LocaleController localeController;
   final ThemeController themeController;
-  final AppUpdatePlatform updatePlatform;
-  final FeedbackService feedbackService;
-  final Future<void> Function() onCheckForUpdates;
   final WindowsPortableSupport? portableSupport;
 
   @override
@@ -2837,20 +2927,10 @@ class _SettingsView extends StatelessWidget {
           _LanguageSettingsCard(localeController: localeController),
           const SizedBox(height: 14),
           _ThemeSettingsCard(themeController: themeController),
-          const SizedBox(height: 14),
           if (Platform.isWindows && portableSupport != null) ...[
-            _PortableSettingsCard(support: portableSupport!),
             const SizedBox(height: 14),
+            _PortableSettingsCard(support: portableSupport!),
           ],
-          _UpdateSettingsCard(
-            updatePlatform: updatePlatform,
-            onCheckForUpdates: onCheckForUpdates,
-          ),
-          const SizedBox(height: 14),
-          _FeedbackSettingsCard(
-            feedbackService: feedbackService,
-            updatePlatform: updatePlatform,
-          ),
         ],
       ),
     );
@@ -3084,326 +3164,6 @@ class _ThemeSettingsCard extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-}
-
-class _UpdateSettingsCard extends StatefulWidget {
-  const _UpdateSettingsCard({
-    required this.updatePlatform,
-    required this.onCheckForUpdates,
-  });
-
-  final AppUpdatePlatform updatePlatform;
-  final Future<void> Function() onCheckForUpdates;
-
-  @override
-  State<_UpdateSettingsCard> createState() => _UpdateSettingsCardState();
-}
-
-class _UpdateSettingsCardState extends State<_UpdateSettingsCard> {
-  AppUpdateInfo? _info;
-  bool _loading = true;
-  bool _checking = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadInfo();
-  }
-
-  Future<void> _loadInfo() async {
-    try {
-      final info = await widget.updatePlatform.getInfo();
-      if (mounted) setState(() => _info = info);
-    } catch (_) {
-      // A missing native adapter is represented as an unavailable updater.
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _checkForUpdates() async {
-    setState(() => _checking = true);
-    try {
-      await widget.onCheckForUpdates();
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final version = _info?.currentVersion ?? '';
-    final configured = _info?.configured ?? false;
-    final description = version.isEmpty
-        ? context.l10n.tr('updatesDescription')
-        : context.l10n.format('updatesDescriptionWithVersion', {
-            'version': version,
-          });
-
-    return _SettingsCard(
-      icon: Icons.system_update_alt_rounded,
-      title: context.l10n.tr('updatesSection'),
-      description: description,
-      child: SizedBox(
-        width: 205,
-        child: OutlinedButton.icon(
-          onPressed: _loading || _checking || !configured
-              ? null
-              : _checkForUpdates,
-          icon: _checking
-              ? const SizedBox.square(
-                  dimension: 15,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.refresh_rounded, size: 18),
-          label: Text(
-            context.l10n.tr('checkForUpdates'),
-            maxLines: 1,
-            softWrap: false,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FeedbackSettingsCard extends StatefulWidget {
-  const _FeedbackSettingsCard({
-    required this.feedbackService,
-    required this.updatePlatform,
-  });
-
-  final FeedbackService feedbackService;
-  final AppUpdatePlatform updatePlatform;
-
-  @override
-  State<_FeedbackSettingsCard> createState() => _FeedbackSettingsCardState();
-}
-
-class _FeedbackSettingsCardState extends State<_FeedbackSettingsCard> {
-  bool _submitting = false;
-
-  Future<void> _openFeedbackDialog() async {
-    final draft = await showDialog<_FeedbackDraft>(
-      context: context,
-      builder: (_) => const _FeedbackDialog(),
-    );
-    if (draft == null || !mounted) return;
-
-    final locale = Localizations.localeOf(context);
-    final localeTag = locale.countryCode == null
-        ? locale.languageCode
-        : '${locale.languageCode}_${locale.countryCode}';
-
-    setState(() => _submitting = true);
-    try {
-      String? appVersion;
-      if (draft.includeTechnicalInfo) {
-        try {
-          appVersion = (await widget.updatePlatform.getInfo()).currentVersion;
-        } catch (_) {
-          // Technical metadata is optional and should not block feedback.
-        }
-      }
-
-      await widget.feedbackService.submit(
-        FeedbackSubmission(
-          type: draft.type,
-          message: draft.message,
-          email: draft.email,
-          appVersion: appVersion,
-          platform: draft.includeTechnicalInfo
-              ? Platform.operatingSystem
-              : null,
-          locale: draft.includeTechnicalInfo ? localeTag : null,
-        ),
-      );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.tr('feedbackSent'))),
-        );
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.tr('feedbackFailed'))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _SettingsCard(
-      icon: Icons.feedback_outlined,
-      title: context.l10n.tr('feedbackSection'),
-      description: context.l10n.tr('feedbackDescription'),
-      child: SizedBox(
-        width: 205,
-        child: OutlinedButton.icon(
-          key: const ValueKey('open-feedback-button'),
-          onPressed: _submitting ? null : _openFeedbackDialog,
-          icon: _submitting
-              ? const SizedBox.square(
-                  dimension: 15,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.feedback_outlined, size: 18),
-          label: Text(context.l10n.tr('sendFeedback')),
-        ),
-      ),
-    );
-  }
-}
-
-class _FeedbackDraft {
-  const _FeedbackDraft({
-    required this.type,
-    required this.message,
-    required this.email,
-    required this.includeTechnicalInfo,
-  });
-
-  final String type;
-  final String message;
-  final String? email;
-  final bool includeTechnicalInfo;
-}
-
-class _FeedbackDialog extends StatefulWidget {
-  const _FeedbackDialog();
-
-  @override
-  State<_FeedbackDialog> createState() => _FeedbackDialogState();
-}
-
-class _FeedbackDialogState extends State<_FeedbackDialog> {
-  final _messageController = TextEditingController();
-  final _emailController = TextEditingController();
-  String _type = 'suggestion';
-  bool _includeTechnicalInfo = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _messageController.dispose();
-    _emailController.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final message = _messageController.text.trim();
-    if (message.length < 3) {
-      setState(() => _error = context.l10n.tr('feedbackMissingMessage'));
-      return;
-    }
-
-    Navigator.pop(
-      context,
-      _FeedbackDraft(
-        type: _type,
-        message: message,
-        email: _emailController.text.trim().isEmpty
-            ? null
-            : _emailController.text.trim(),
-        includeTechnicalInfo: _includeTechnicalInfo,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      key: const ValueKey('feedback-dialog'),
-      title: Text(context.l10n.tr('feedbackDialogTitle')),
-      content: SizedBox(
-        width: 520,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              DropdownButtonFormField<String>(
-                initialValue: _type,
-                decoration: InputDecoration(
-                  labelText: context.l10n.tr('feedbackType'),
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: 'bug',
-                    child: Text(context.l10n.tr('feedbackTypeBug')),
-                  ),
-                  DropdownMenuItem(
-                    value: 'suggestion',
-                    child: Text(context.l10n.tr('feedbackTypeSuggestion')),
-                  ),
-                  DropdownMenuItem(
-                    value: 'question',
-                    child: Text(context.l10n.tr('feedbackTypeQuestion')),
-                  ),
-                ],
-                onChanged: (value) {
-                  if (value != null) setState(() => _type = value);
-                },
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _messageController,
-                autofocus: true,
-                maxLines: 7,
-                maxLength: 4000,
-                decoration: InputDecoration(
-                  labelText: context.l10n.tr('feedbackMessage'),
-                  hintText: context.l10n.tr('feedbackMessageHint'),
-                  alignLabelWithHint: true,
-                ),
-              ),
-              const SizedBox(height: 4),
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(
-                  labelText: context.l10n.tr('feedbackEmailOptional'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: _includeTechnicalInfo,
-                onChanged: (value) =>
-                    setState(() => _includeTechnicalInfo = value ?? false),
-                title: Text(context.l10n.tr('feedbackIncludeTechnicalInfo')),
-                subtitle: Text(
-                  context.l10n.tr('feedbackTechnicalInfoDescription'),
-                ),
-                controlAffinity: ListTileControlAffinity.leading,
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.tr('cancel')),
-        ),
-        FilledButton(
-          key: const ValueKey('submit-feedback'),
-          onPressed: _submit,
-          child: Text(context.l10n.tr('submitFeedback')),
-        ),
-      ],
     );
   }
 }
