@@ -749,6 +749,82 @@ void main() {
       );
     },
   );
+
+  test(
+    'preserves trailing-space HKCU subkeys across hives and blocks open Kontakt',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final root = await Directory.systemTemp.createTemp('klm-hkcu-subkeys-');
+      addTearDown(() => root.delete(recursive: true));
+      final serviceCenter = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final hklmDir = await Directory('${root.path}/hklm').create();
+      final hkcuDir = await Directory('${root.path}/hkcu').create();
+
+      var kontaktRunning = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'isKontaktRunning') return kontaktRunning;
+        return <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'Elements Kepler',
+            'regKey': 'Elements Kepler',
+            'subKey': 'Elements Kepler',
+            'hivePath': r'HKLM\SOFTWARE\Native Instruments\Elements Kepler',
+            'snpid': '111',
+            'contentPath': hklmDir.path,
+            'visibility': 3,
+          },
+          <String, Object?>{
+            'name': 'Elements Kepler',
+            'regKey': 'Elements Kepler',
+            'subKey': 'Elements Kepler ',
+            'hivePath': r'HKCU\SOFTWARE\Native Instruments\Elements Kepler ',
+            'snpid': '111',
+            'contentPath': hkcuDir.path,
+          },
+        ];
+      });
+
+      final platform = WindowsKontaktPlatform(
+        serviceCenterPath: serviceCenter.path,
+        installedProductsPath: installed.path,
+      );
+      final snapshot = await platform.scanLibraries();
+      final library = snapshot.libraries.single;
+
+      expect(library.contentPath, hklmDir.path);
+      expect(
+        library.originPaths,
+        containsAll(<String>[
+          r'HKLM\SOFTWARE\Native Instruments\Elements Kepler',
+          r'HKCU\SOFTWARE\Native Instruments\Elements Kepler ',
+        ]),
+      );
+      final payloads = platform.removePayloadsForTesting(library);
+      expect(
+        payloads.map((item) => item['regKey']),
+        containsAll(<String>['Elements Kepler', 'Elements Kepler ']),
+      );
+
+      await expectLater(
+        platform.removeLibrary(library),
+        throwsA(
+          isA<PlatformException>().having(
+            (e) => e.code,
+            'code',
+            'kontakt_running',
+          ),
+        ),
+      );
+      kontaktRunning = false;
+    },
+  );
 }
 
 String _source(String path) =>

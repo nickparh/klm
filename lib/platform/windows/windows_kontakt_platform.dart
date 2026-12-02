@@ -90,16 +90,29 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     );
     xmlStopwatch.stop();
     final jsonStopwatch = Stopwatch()..start();
-    await _readJsonDirectory(
-      Directory(
+    final primaryInstalledProducts =
         installedProductsPath ??
-            '$publicDirectory${Platform.pathSeparator}Documents${Platform.pathSeparator}Native Instruments${Platform.pathSeparator}installed_products',
-      ),
+        '$publicDirectory${Platform.pathSeparator}Documents${Platform.pathSeparator}Native Instruments${Platform.pathSeparator}installed_products';
+    await _readJsonDirectory(
+      Directory(primaryInstalledProducts),
       assembler,
       diagnostics,
       knownIdentities,
       excludedIdentities,
     );
+    const fallbackInstalledProducts =
+        r'C:\Users\Public\Documents\Native Instruments\installed_products';
+    if (installedProductsPath == null &&
+        primaryInstalledProducts.toLowerCase() !=
+            fallbackInstalledProducts.toLowerCase()) {
+      await _readJsonDirectory(
+        Directory(fallbackInstalledProducts),
+        assembler,
+        diagnostics,
+        knownIdentities,
+        excludedIdentities,
+      );
+    }
     jsonStopwatch.stop();
     final loadedRegistry = await registryResult;
     diagnostics.addAll(loadedRegistry.diagnostics);
@@ -256,6 +269,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
           name: metadata.name,
           regKey: metadata.regKey,
           serviceCenterStem: stem,
+          originPath: entity.path,
           snpid: metadata.snpid,
           minimumKontaktVersion: metadata.minimumKontaktVersion,
           source: RegistrationSource.serviceCenter,
@@ -342,6 +356,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
           name: name,
           regKey: regKey,
           installedProductStem: name,
+          originPath: entity.path,
           snpid: snpid,
           contentPath: contentPath,
           source: RegistrationSource.installedProducts,
@@ -527,8 +542,10 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     Set<String> knownIdentities,
     Set<String> excludedIdentities,
   ) async {
+    final seenRegistryIdentities = <String>{};
     for (final record in records) {
       final subKey = record['subKey'] as String?;
+      final hivePath = record['hivePath'] as String?;
       final regKey = (record['regKey'] as String?) ?? subKey;
       var snpid = record['snpid'] as String?;
       final contentPath = record['contentPath'] as String?;
@@ -569,22 +586,45 @@ class WindowsKontaktPlatform implements KontaktPlatform {
           continue;
         }
       }
-      knownIdentities.addAll(_identities(name, regKey, snpid));
+      final resolvedIdentities = _identities(name, regKey, snpid);
       if (subKey != null && subKey.trim().isNotEmpty) {
-        knownIdentities.add(subKey.trim().toLowerCase());
+        resolvedIdentities.add(subKey.trim().toLowerCase());
       }
-      assembler.add(
-        name: name,
-        regKey: regKey,
-        registrySubKey: subKey,
-        snpid: snpid,
-        contentPath: contentPath,
-        visibility: _intValue(record['visibility']),
-        userListIndex: _intValue(record['userListIndex']),
-        preferContentPath: true,
-        preferValues: true,
-        source: RegistrationSource.windowsRegistry,
+      knownIdentities.addAll(resolvedIdentities);
+      final isFirstRegistryRecord = !_intersects(
+        seenRegistryIdentities,
+        resolvedIdentities,
       );
+      seenRegistryIdentities.addAll(resolvedIdentities);
+      if (isFirstRegistryRecord) {
+        assembler.add(
+          name: name,
+          regKey: regKey,
+          registrySubKey: subKey,
+          originPath: hivePath,
+          snpid: snpid,
+          contentPath: contentPath,
+          visibility: _intValue(record['visibility']),
+          userListIndex: _intValue(record['userListIndex']),
+          preferContentPath: true,
+          preferValues: true,
+          source: RegistrationSource.windowsRegistry,
+        );
+      } else {
+        assembler.add(
+          name: name,
+          regKey: regKey,
+          registrySubKey: subKey,
+          originPath: hivePath,
+          snpid: snpid,
+          contentPath: contentPath,
+          visibility: _intValue(record['visibility']),
+          userListIndex: _intValue(record['userListIndex']),
+          preferContentPath: false,
+          preferValues: false,
+          source: RegistrationSource.windowsRegistry,
+        );
+      }
     }
   }
 
@@ -786,6 +826,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         changedPaths: [PortableSettingsStore(rootPath).settingsPath],
       );
     }
+    await _ensureKontaktClosed();
     return _executeMutation(
       KontaktMutationRequest.relocate(library, contentPath).payload,
     );
@@ -807,16 +848,25 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         changedPaths: [PortableSettingsStore(rootPath).settingsPath],
       );
     }
+    await _ensureKontaktClosed();
     final payloads = _removePayloadsForLibrary(library);
+    final List<KontaktMutationResult> results;
     if (payloads.length == 1) {
-      return _executeMutation(payloads.single);
+      results = <KontaktMutationResult>[
+        await _executeMutation(payloads.single),
+      ];
+    } else {
+      results = await _executeMutations(payloads);
     }
-    final results = await _executeMutations(payloads);
+    final extraPaths = await _cleanupCurrentUserAndJsonResiduals(
+      <KontaktLibrary>[library],
+    );
     return KontaktMutationResult(
       operation: KontaktMutationType.remove,
       libraryName: library.name,
       changedPaths: <String>{
         for (final result in results) ...result.changedPaths,
+        ...extraPaths,
       }.toList(growable: false),
     );
   }
@@ -833,6 +883,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       }
       return results;
     }
+    await _ensureKontaktClosed();
     final operations = <Map<String, Object>>[];
     final seenPairs = <String>{};
     for (final library in libraries) {
@@ -845,27 +896,109 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       }
     }
     if (operations.isEmpty) return const [];
-    if (operations.length == 1) {
-      return <KontaktMutationResult>[await _executeMutation(operations.single)];
-    }
     final results = <KontaktMutationResult>[];
-    for (
-      var start = 0;
-      start < operations.length;
-      start += WindowsNativeMutationCodec.maxOperations
-    ) {
-      final end =
-          start + WindowsNativeMutationCodec.maxOperations < operations.length
-          ? start + WindowsNativeMutationCodec.maxOperations
-          : operations.length;
-      final chunk = operations.sublist(start, end);
-      if (chunk.length == 1) {
-        results.add(await _executeMutation(chunk.single));
-      } else {
-        results.addAll(await _executeMutations(chunk));
+    if (operations.length == 1) {
+      results.add(await _executeMutation(operations.single));
+    } else {
+      for (
+        var start = 0;
+        start < operations.length;
+        start += WindowsNativeMutationCodec.maxOperations
+      ) {
+        final end =
+            start + WindowsNativeMutationCodec.maxOperations < operations.length
+            ? start + WindowsNativeMutationCodec.maxOperations
+            : operations.length;
+        final chunk = operations.sublist(start, end);
+        if (chunk.length == 1) {
+          results.add(await _executeMutation(chunk.single));
+        } else {
+          results.addAll(await _executeMutations(chunk));
+        }
       }
     }
+    await _cleanupCurrentUserAndJsonResiduals(libraries);
     return results;
+  }
+
+  Future<void> _ensureKontaktClosed() async {
+    try {
+      final running = await _registryChannel.invokeMethod<bool>(
+        'isKontaktRunning',
+      );
+      if (running == true) {
+        throw PlatformException(
+          code: 'kontakt_running',
+          message:
+              'Close Kontakt and any DAW using Kontakt before modifying libraries.',
+        );
+      }
+    } on MissingPluginException {
+      // Headless unit tests may not bind the native registry MethodChannel.
+    }
+  }
+
+  Future<List<String>> _cleanupCurrentUserAndJsonResiduals(
+    List<KontaktLibrary> libraries,
+  ) async {
+    final removedPaths = <String>[];
+    final identities = <String>{};
+    final contentPaths = <String>{};
+    for (final library in libraries) {
+      void addIdentity(String? raw) {
+        if (raw == null ||
+            raw.trim().isEmpty ||
+            KontaktLibrary.isKontaktEngineIdentity(raw)) {
+          return;
+        }
+        identities.add(raw);
+        identities.add(raw.trim());
+      }
+
+      addIdentity(library.name);
+      addIdentity(library.regKey);
+      for (final key in library.registryKeys) {
+        addIdentity(key);
+      }
+      for (final stem in library.serviceCenterStems) {
+        addIdentity(stem);
+      }
+      for (final stem in library.installedProductStems) {
+        addIdentity(stem);
+      }
+      final path = library.contentPath?.trim();
+      if (path != null && path.isNotEmpty) {
+        contentPaths.add(path);
+      }
+      for (final origin in library.originPaths) {
+        if (origin.toLowerCase().endsWith('.json')) {
+          try {
+            final file = File(origin);
+            if (await file.exists()) {
+              await file.delete();
+              removedPaths.add(origin);
+            }
+          } catch (_) {}
+        }
+      }
+    }
+    if (identities.isNotEmpty || contentPaths.isNotEmpty) {
+      try {
+        final removed = await _registryChannel.invokeListMethod<Object?>(
+          'removeCurrentUserKeys',
+          <String, Object>{
+            'identities': identities.toList(growable: false),
+            'contentPaths': contentPaths.toList(growable: false),
+          },
+        );
+        if (removed != null) {
+          removedPaths.addAll(removed.whereType<String>());
+        }
+      } on MissingPluginException {
+        // Headless unit tests may not bind the native registry MethodChannel.
+      } catch (_) {}
+    }
+    return removedPaths;
   }
 
   /// Expands all discovered XML/JSON stems and Registry subkeys merged into
@@ -893,14 +1026,14 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     final regKeys = <String>[];
     final seenRegKeys = <String>{};
     void addRegKey(String? raw) {
-      final clean = raw?.trim();
-      if (clean == null ||
-          clean.isEmpty ||
-          KontaktLibrary.isKontaktEngineIdentity(clean) ||
-          !_isSafeRegistryComponent(clean)) {
-        return;
+      if (raw == null) return;
+      if (_isSafeRegistryDeleteSubkey(raw) &&
+          seenRegKeys.add(raw.toLowerCase())) {
+        regKeys.add(raw);
       }
-      if (seenRegKeys.add(clean.toLowerCase())) {
+      final clean = raw.trim();
+      if (_isSafeRegistryDeleteSubkey(clean) &&
+          seenRegKeys.add(clean.toLowerCase())) {
         regKeys.add(clean);
       }
     }
@@ -971,6 +1104,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         changedPaths: [PortableSettingsStore(rootPath).settingsPath],
       );
     }
+    await _ensureKontaktClosed();
     return _executeMutation(candidate.toUpsertRequest());
   }
 
@@ -986,6 +1120,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       }
       return results;
     }
+    await _ensureKontaktClosed();
     return _executeMutations(
       candidates.map((candidate) => candidate.toUpsertRequest()).toList(),
     );
@@ -1098,6 +1233,22 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       _isSafeRegistryComponent(value) &&
       !RegExp(r'[<>:"|?*]').hasMatch(value) &&
       !value.runes.any((rune) => rune < 0x20 || rune == 0x7f);
+
+  bool _isSafeRegistryDeleteSubkey(String value) {
+    final trimmed = value.trim();
+    return value.isNotEmpty &&
+        value.length <= 255 &&
+        trimmed.isNotEmpty &&
+        trimmed != '.' &&
+        trimmed != '..' &&
+        !KontaktLibrary.isKontaktEngineIdentity(trimmed) &&
+        !value.contains('/') &&
+        !value.contains('\\') &&
+        !value.contains('\u0000') &&
+        !value.contains('\n') &&
+        !value.contains('\r') &&
+        !value.runes.any((rune) => rune < 0x20 || rune == 0x7f);
+  }
 
   bool _isSafeRegistryComponent(String value) =>
       value.isNotEmpty &&

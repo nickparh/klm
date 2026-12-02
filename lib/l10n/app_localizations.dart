@@ -108,6 +108,8 @@ class AppLocalizations {
     'The Windows helper returned no response.': 'err_helper_no_response',
     'Close Kontakt and any DAW using Kontakt before saving the classic library order.':
         'closeKontaktBeforeOrderSave',
+    'Close Kontakt and any DAW using Kontakt before modifying libraries.':
+        'closeKontaktBeforeMutating',
   };
 
   static const _errorMessagePrefixes = <String, String>{
@@ -343,6 +345,12 @@ class AppLocalizations {
           'The selected records were removed, but the classic order could not be updated. {reason}',
       'closeKontaktBeforeOrderSave':
           'Close Kontakt and any DAW using Kontakt before saving the order.',
+      'closeKontaktBeforeMutating':
+          'Close Kontakt and any DAW using Kontakt before adding, relocating, or removing libraries.',
+      'removeRemainingTitle': 'Some records remain on disk or in Registry',
+      'removeRemainingAdvice':
+          'KLM still detected the following registration sources after removal:',
+      'diagnosticSourcesLabel': 'Sources',
       'name': 'Name',
       'status': 'Status',
       'path': 'Path',
@@ -682,6 +690,13 @@ class AppLocalizations {
           'Los registros seleccionados fueron eliminados, pero no se pudo actualizar el orden clásico. {reason}',
       'closeKontaktBeforeOrderSave':
           'Cierra Kontakt y cualquier DAW que esté usando Kontakt antes de guardar el orden.',
+      'closeKontaktBeforeMutating':
+          'Cierra Kontakt y cualquier DAW que esté usando Kontakt antes de añadir, reubicar o eliminar librerías.',
+      'removeRemainingTitle':
+          'Algunos registros permanecen en disco o en el Registro',
+      'removeRemainingAdvice':
+          'KLM aún detectó las siguientes fuentes de registro tras la eliminación:',
+      'diagnosticSourcesLabel': 'Fuentes',
       'name': 'Nombre',
       'status': 'Estado',
       'path': 'Ruta',
@@ -940,6 +955,13 @@ class AppLocalizations {
           'Os registros selecionados foram removidos, mas não foi possível atualizar a ordem clássica. {reason}',
       'closeKontaktBeforeOrderSave':
           'Feche o Kontakt e qualquer DAW que esteja usando o Kontakt antes de salvar a ordem.',
+      'closeKontaktBeforeMutating':
+          'Feche o Kontakt e qualquer DAW que esteja usando o Kontakt antes de adicionar, realocar ou remover bibliotecas.',
+      'removeRemainingTitle':
+          'Alguns registros permanecem no disco ou no Registro',
+      'removeRemainingAdvice':
+          'O KLM ainda detectou as seguintes fontes de registro após a remoção:',
+      'diagnosticSourcesLabel': 'Fontes',
       'name': 'Nome',
       'status': 'Status',
       'path': 'Caminho',
@@ -1150,6 +1172,11 @@ class AppLocalizations {
       'classicOrderNeedsRepair': '经典排序需要修复',
       'recordsRemovedOrderWarning': '所选记录已删除，但无法更新经典排序。{reason}',
       'closeKontaktBeforeOrderSave': '保存顺序前请关闭 Kontakt 及任何正在使用 Kontakt 的 DAW。',
+      'closeKontaktBeforeMutating':
+          '添加、移动或删除音色库前请关闭 Kontakt 及任何正在使用 Kontakt 的 DAW。',
+      'removeRemainingTitle': '磁盘或注册表中仍有残留记录',
+      'removeRemainingAdvice': '删除后 KLM 仍检测到以下注册来源：',
+      'diagnosticSourcesLabel': '来源',
       'name': '名称',
       'status': '状态',
       'path': '路径',
@@ -1356,6 +1383,12 @@ class AppLocalizations {
           'Выбранные записи удалены, но классический порядок обновить не удалось. {reason}',
       'closeKontaktBeforeOrderSave':
           'Перед сохранением порядка закройте Kontakt и все DAW, использующие Kontakt.',
+      'closeKontaktBeforeMutating':
+          'Перед добавлением, переносом или удалением библиотек закройте Kontakt и все DAW, использующие Kontakt.',
+      'removeRemainingTitle': 'Часть записей осталась на диске или в реестре',
+      'removeRemainingAdvice':
+          'После удаления KLM всё ещё обнаружил следующие источники регистрации:',
+      'diagnosticSourcesLabel': 'Источники',
       'name': 'Имя',
       'status': 'Статус',
       'path': 'Путь',

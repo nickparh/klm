@@ -150,5 +150,12 @@ void main() {
       'SNPID «175» уже занят в NativeAccess.xml продуктом «Guitar Rig 3» — '
       'Kontakt может скрывать библиотеку.',
     );
+    expect(
+      ru.localizeError(
+        'Close Kontakt and any DAW using Kontakt before modifying libraries.',
+      ),
+      'Перед добавлением, переносом или удалением библиотек закройте Kontakt '
+      'и все DAW, использующие Kontakt.',
+    );
   });
 }

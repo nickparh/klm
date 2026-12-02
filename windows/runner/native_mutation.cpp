@@ -526,9 +526,44 @@ bool IsSafeComponent(const std::wstring& value) {
   });
 }
 
+bool IsProtectedEngineIdentity(const std::wstring& value) {
+  const std::wstring normalized = Lower(Trim(value));
+  if (normalized.empty()) return true;
+  if (normalized == L"kontakt" || normalized == L"kontakt player" ||
+      normalized == L"service center" || normalized == L"service center 2" ||
+      normalized == L"nativeaccess" || normalized == L"native access" ||
+      normalized == L"native access 2" || normalized == L"controller editor") {
+    return true;
+  }
+  constexpr wchar_t kPrefix[] = L"kontakt ";
+  if (normalized.size() <= 8 || normalized.compare(0, 8, kPrefix) != 0) {
+    return false;
+  }
+  std::wstring rest = normalized.substr(8);
+  constexpr wchar_t kPlayerSuffix[] = L" player";
+  if (rest.size() > 7 &&
+      rest.compare(rest.size() - 7, 7, kPlayerSuffix) == 0) {
+    rest.resize(rest.size() - 7);
+  }
+  if (rest.empty()) return false;
+  bool needs_digit = true;
+  for (const wchar_t character : rest) {
+    if (character >= L'0' && character <= L'9') {
+      needs_digit = false;
+    } else if (character == L'.' && !needs_digit) {
+      needs_digit = true;
+    } else {
+      return false;
+    }
+  }
+  return !needs_digit;
+}
+
 bool IsSafeRegistrySubkey(const std::wstring& value) {
-  if (value.empty() || value.size() > 255 || value == L"." || value == L".." ||
-      value.back() == L'.' || value.back() == L' ' ||
+  const std::wstring trimmed = Trim(value);
+  if (value.empty() || value.size() > 255 || trimmed.empty() ||
+      trimmed == L"." || trimmed == L".." ||
+      IsProtectedEngineIdentity(trimmed) ||
       value.find_first_of(L"/\\") != std::wstring::npos ||
       value.find(L'\0') != std::wstring::npos) {
     return false;
@@ -539,7 +574,6 @@ bool IsSafeRegistrySubkey(const std::wstring& value) {
 }
 
 bool NormalizeSafeRegistrySubkey(std::wstring* value) {
-  *value = Trim(*value);
   return IsSafeRegistrySubkey(*value);
 }
 
@@ -1049,6 +1083,32 @@ bool RegistryKeyExists(REGSAM view, const std::wstring& reg_key) {
   return false;
 }
 
+std::optional<std::wstring> EnvironmentValue(const wchar_t* name) {
+  const DWORD required = ::GetEnvironmentVariableW(name, nullptr, 0);
+  if (required == 0) return std::nullopt;
+  std::vector<wchar_t> buffer(required, L'\0');
+  const DWORD written = ::GetEnvironmentVariableW(
+      name, buffer.data(), static_cast<DWORD>(buffer.size()));
+  if (written == 0 || written >= buffer.size()) return std::nullopt;
+  return std::wstring(buffer.data(), written);
+}
+
+void AddExistingUniqueDirectory(const std::wstring& candidate,
+                                std::vector<std::wstring>* directories,
+                                std::unordered_set<std::wstring>* seen) {
+  const std::wstring full = FullPath(candidate);
+  if (full.empty()) return;
+  const DWORD attributes = ::GetFileAttributesW(full.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES ||
+      (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+      PathHasReparsePoint(full)) {
+    return;
+  }
+  if (seen->insert(Lower(full)).second) {
+    directories->push_back(full);
+  }
+}
+
 std::optional<std::vector<MutationPlan>> BuildPlans(
     const MutationRequest& request, std::wstring* error) {
   const auto program_files = KnownFolder(FOLDERID_ProgramFiles);
@@ -1062,6 +1122,43 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
   const std::wstring products_directory = JoinPath(
       *public_documents, L"Native Instruments\\installed_products");
 
+  std::vector<std::wstring> extra_service_directories;
+  std::unordered_set<std::wstring> seen_service_directories{
+      Lower(FullPath(service_directory))};
+  if (const auto common_files = KnownFolder(FOLDERID_ProgramFilesCommon)) {
+    AddExistingUniqueDirectory(
+        JoinPath(*common_files, L"Native Instruments\\Service Center"),
+        &extra_service_directories, &seen_service_directories);
+  }
+  if (const auto env_pf = EnvironmentValue(L"PROGRAMFILES")) {
+    AddExistingUniqueDirectory(
+        JoinPath(*env_pf, L"Common Files\\Native Instruments\\Service Center"),
+        &extra_service_directories, &seen_service_directories);
+  }
+  if (const auto env_cf = EnvironmentValue(L"COMMONPROGRAMFILES")) {
+    AddExistingUniqueDirectory(
+        JoinPath(*env_cf, L"Native Instruments\\Service Center"),
+        &extra_service_directories, &seen_service_directories);
+  }
+  if (const auto pf_x86 = KnownFolder(FOLDERID_ProgramFilesX86)) {
+    AddExistingUniqueDirectory(
+        JoinPath(*pf_x86, L"Common Files\\Native Instruments\\Service Center"),
+        &extra_service_directories, &seen_service_directories);
+  }
+
+  std::vector<std::wstring> extra_product_directories;
+  std::unordered_set<std::wstring> seen_product_directories{
+      Lower(FullPath(products_directory))};
+  if (const auto env_public = EnvironmentValue(L"PUBLIC")) {
+    AddExistingUniqueDirectory(
+        JoinPath(*env_public,
+                 L"Documents\\Native Instruments\\installed_products"),
+        &extra_product_directories, &seen_product_directories);
+  }
+  AddExistingUniqueDirectory(
+      L"C:\\Users\\Public\\Documents\\Native Instruments\\installed_products",
+      &extra_product_directories, &seen_product_directories);
+
   std::vector<MutationPlan> plans;
   plans.reserve(request.operations.size());
   std::unordered_map<std::wstring, bool> file_targets;
@@ -1070,7 +1167,9 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
     MutationPlan plan;
     plan.operation = operation;
     plan.remove_registry = operation.type == MutationType::kRemove;
-    plan.has_registry32 = RegistryKeyExists(KEY_WOW64_32KEY, operation.reg_key);
+    plan.has_registry32 =
+        plan.remove_registry ||
+        RegistryKeyExists(KEY_WOW64_32KEY, operation.reg_key);
     const std::wstring xml_path =
         JoinPath(service_directory, operation.name + L".xml");
     const std::wstring json_path =
@@ -1130,7 +1229,17 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
       }
     } else {
       plan.file_changes.push_back(FileChange{xml_path, std::nullopt});
+      for (const std::wstring& extra_service : extra_service_directories) {
+        plan.file_changes.push_back(
+            FileChange{JoinPath(extra_service, operation.name + L".xml"),
+                       std::nullopt});
+      }
       plan.file_changes.push_back(FileChange{json_path, std::nullopt});
+      for (const std::wstring& extra_products : extra_product_directories) {
+        plan.file_changes.push_back(
+            FileChange{JoinPath(extra_products, operation.name + L".json"),
+                       std::nullopt});
+      }
     }
 
     for (const FileChange& change : plan.file_changes) {
@@ -1321,19 +1430,21 @@ struct RegistryValueBackup {
 
 struct RegistryBackup {
   HKEY hive = HKEY_LOCAL_MACHINE;
+  std::wstring root_path = kNativeInstrumentsKey;
   REGSAM view = 0;
   std::wstring reg_key;
   bool existed = false;
   std::vector<RegistryValueBackup> values;
 };
 
-bool CaptureRegistryBackup(HKEY hive, REGSAM view, const std::wstring& reg_key,
-                           RegistryBackup* backup) {
+bool CaptureRegistryBackupAtRoot(HKEY hive, const std::wstring& root_path,
+                                 REGSAM view, const std::wstring& reg_key,
+                                 RegistryBackup* backup) {
   backup->hive = hive;
+  backup->root_path = root_path;
   backup->view = view;
   backup->reg_key = reg_key;
-  const std::wstring path =
-      std::wstring(kNativeInstrumentsKey) + L"\\" + reg_key;
+  const std::wstring path = root_path + L"\\" + reg_key;
   HKEY raw_key = nullptr;
   const LONG open_status =
       ::RegOpenKeyExW(hive, path.c_str(), 0, KEY_QUERY_VALUE | view, &raw_key);
@@ -1367,19 +1478,92 @@ bool CaptureRegistryBackup(HKEY hive, REGSAM view, const std::wstring& reg_key,
   return true;
 }
 
-ScopedRegistryKey OpenNativeInstrumentsRoot(REGSAM view, REGSAM access,
-                                             bool create,
-                                             HKEY hive = HKEY_LOCAL_MACHINE) {
+bool CaptureRegistryBackup(HKEY hive, REGSAM view, const std::wstring& reg_key,
+                           RegistryBackup* backup) {
+  return CaptureRegistryBackupAtRoot(hive, kNativeInstrumentsKey, view, reg_key,
+                                     backup);
+}
+
+ScopedRegistryKey OpenNativeInstrumentsRootAt(HKEY hive,
+                                              const std::wstring& root_path,
+                                              REGSAM view, REGSAM access,
+                                              bool create) {
   HKEY raw_key = nullptr;
   const LONG status = create
                           ? ::RegCreateKeyExW(
-                                hive, kNativeInstrumentsKey, 0, nullptr,
+                                hive, root_path.c_str(), 0, nullptr,
                                 REG_OPTION_NON_VOLATILE, access | view, nullptr,
                                 &raw_key, nullptr)
-                          : ::RegOpenKeyExW(hive, kNativeInstrumentsKey, 0,
+                          : ::RegOpenKeyExW(hive, root_path.c_str(), 0,
                                             access | view, &raw_key);
   return status == ERROR_SUCCESS ? ScopedRegistryKey(raw_key)
                                  : ScopedRegistryKey();
+}
+
+ScopedRegistryKey OpenNativeInstrumentsRoot(REGSAM view, REGSAM access,
+                                             bool create,
+                                             HKEY hive = HKEY_LOCAL_MACHINE) {
+  return OpenNativeInstrumentsRootAt(hive, kNativeInstrumentsKey, view, access,
+                                     create);
+}
+
+std::vector<std::wstring> EnumSubKeys(HKEY key) {
+  DWORD subkey_count = 0;
+  DWORD max_name_length = 0;
+  if (::RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &subkey_count,
+                         &max_name_length, nullptr, nullptr, nullptr, nullptr,
+                         nullptr, nullptr) != ERROR_SUCCESS) {
+    return {};
+  }
+  std::vector<std::wstring> names;
+  names.reserve(subkey_count);
+  std::vector<wchar_t> buffer(static_cast<size_t>(max_name_length) + 2, L'\0');
+  for (DWORD index = 0; index < subkey_count; ++index) {
+    DWORD length = static_cast<DWORD>(buffer.size());
+    const LONG status = ::RegEnumKeyExW(key, index, buffer.data(), &length,
+                                        nullptr, nullptr, nullptr, nullptr);
+    if (status == ERROR_SUCCESS) names.emplace_back(buffer.data(), length);
+  }
+  return names;
+}
+
+std::optional<std::wstring> ReadRegistryStringValue(HKEY key,
+                                                    const wchar_t* name) {
+  DWORD type = 0;
+  DWORD byte_count = 0;
+  constexpr DWORD kFlags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
+  LONG status =
+      ::RegGetValueW(key, nullptr, name, kFlags, &type, nullptr, &byte_count);
+  if (status != ERROR_SUCCESS || byte_count == 0) return std::nullopt;
+  std::vector<wchar_t> buffer(byte_count / sizeof(wchar_t) + 1, L'\0');
+  status = ::RegGetValueW(key, nullptr, name, kFlags, &type, buffer.data(),
+                          &byte_count);
+  if (status != ERROR_SUCCESS) return std::nullopt;
+  return std::wstring(buffer.data());
+}
+
+struct RemovalRootSpec {
+  HKEY hive;
+  std::wstring root_path;
+};
+
+std::vector<RemovalRootSpec> CollectRemovalRoots() {
+  std::vector<RemovalRootSpec> roots = {
+      {HKEY_LOCAL_MACHINE, kNativeInstrumentsKey},
+      {HKEY_CURRENT_USER, kNativeInstrumentsKey},
+  };
+  for (const std::wstring& sid : EnumSubKeys(HKEY_USERS)) {
+    if (!StartsWithInsensitive(sid, L"S-1-5-21-")) continue;
+    constexpr wchar_t kClassesSuffix[] = L"_Classes";
+    const size_t suffix_len = std::size(kClassesSuffix) - 1;
+    if (sid.size() > suffix_len &&
+        EqualsInsensitive(sid.substr(sid.size() - suffix_len),
+                          kClassesSuffix)) {
+      continue;
+    }
+    roots.push_back({HKEY_USERS, sid + L"\\" + kNativeInstrumentsKey});
+  }
+  return roots;
 }
 
 bool SetRegistryString(HKEY key, const std::wstring& name,
@@ -1391,18 +1575,87 @@ bool SetRegistryString(HKEY key, const std::wstring& name,
                           static_cast<DWORD>(byte_count)) == ERROR_SUCCESS;
 }
 
+bool RemoveMatchingRegistryKeys(const MutationPlan& plan, REGSAM view,
+                                std::vector<RegistryBackup>* backups) {
+  const std::wstring target_reg_norm = Lower(Trim(plan.operation.reg_key));
+  const std::wstring target_name_norm = Lower(Trim(plan.operation.name));
+  for (const RemovalRootSpec& spec : CollectRemovalRoots()) {
+    HKEY raw_root = nullptr;
+    const LONG open_status = ::RegOpenKeyExW(
+        spec.hive, spec.root_path.c_str(), 0,
+        KEY_READ | KEY_WRITE | DELETE | view, &raw_root);
+    if (open_status == ERROR_FILE_NOT_FOUND) continue;
+    if (open_status != ERROR_SUCCESS) {
+      if (spec.hive == HKEY_USERS) continue;
+      return false;
+    }
+    ScopedRegistryKey root(raw_root);
+
+    std::vector<std::wstring> matches;
+    std::unordered_set<std::wstring> seen_exact;
+    if (!IsProtectedEngineIdentity(plan.operation.reg_key)) {
+      matches.push_back(plan.operation.reg_key);
+      seen_exact.insert(plan.operation.reg_key);
+    }
+    for (const std::wstring& subkey : EnumSubKeys(root.get())) {
+      if (IsProtectedEngineIdentity(subkey) ||
+          seen_exact.find(subkey) != seen_exact.end()) {
+        continue;
+      }
+      const std::wstring subkey_norm = Lower(Trim(subkey));
+      bool matched =
+          (!target_reg_norm.empty() && subkey_norm == target_reg_norm) ||
+          (!target_name_norm.empty() && subkey_norm == target_name_norm);
+      if (!matched) {
+        HKEY raw_subkey = nullptr;
+        if (::RegOpenKeyExW(root.get(), subkey.c_str(), 0, KEY_READ | view,
+                            &raw_subkey) == ERROR_SUCCESS) {
+          ScopedRegistryKey open_subkey(raw_subkey);
+          const std::wstring val_reg = Lower(Trim(
+              ReadRegistryStringValue(open_subkey.get(), L"RegKey")
+                  .value_or(L"")));
+          const std::wstring val_name = Lower(Trim(
+              ReadRegistryStringValue(open_subkey.get(), L"Name")
+                  .value_or(L"")));
+          if ((!val_reg.empty() && !IsProtectedEngineIdentity(val_reg) &&
+               val_reg == target_reg_norm) ||
+              (!val_name.empty() && !IsProtectedEngineIdentity(val_name) &&
+               val_name == target_name_norm)) {
+            matched = true;
+          }
+        }
+      }
+      if (matched) {
+        matches.push_back(subkey);
+        seen_exact.insert(subkey);
+      }
+    }
+
+    for (const std::wstring& subkey : matches) {
+      RegistryBackup backup;
+      if (!CaptureRegistryBackupAtRoot(spec.hive, spec.root_path, view, subkey,
+                                       &backup)) {
+        if (spec.hive == HKEY_USERS) continue;
+        return false;
+      }
+      backups->emplace_back(std::move(backup));
+      const LONG del_status = ::RegDeleteTreeW(root.get(), subkey.c_str());
+      if (del_status != ERROR_SUCCESS && del_status != ERROR_FILE_NOT_FOUND) {
+        if (spec.hive == HKEY_USERS) continue;
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 bool ApplyRegistryPlan(const MutationPlan& plan, REGSAM view) {
   if (plan.remove_registry) {
-    // Remove from both hives: a library may be registered per-user (HKCU),
-    // and leaving that copy behind keeps it visible in Kontakt.
     bool failed = false;
     for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
       ScopedRegistryKey root = OpenNativeInstrumentsRoot(
-          view, KEY_READ | KEY_WRITE | DELETE, true, hive);
-      if (!root) {
-        failed = true;
-        continue;
-      }
+          view, KEY_READ | KEY_WRITE | DELETE, false, hive);
+      if (!root) continue;
       const LONG status =
           ::RegDeleteTreeW(root.get(), plan.operation.reg_key.c_str());
       if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) {
@@ -1440,9 +1693,9 @@ bool ApplyRegistryPlan(const MutationPlan& plan, REGSAM view) {
 }
 
 void RestoreRegistryBackup(const RegistryBackup& backup) {
-  ScopedRegistryKey root = OpenNativeInstrumentsRoot(
-      backup.view, KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, true,
-      backup.hive);
+  ScopedRegistryKey root = OpenNativeInstrumentsRootAt(
+      backup.hive, backup.root_path, backup.view,
+      KEY_READ | KEY_WRITE | KEY_CREATE_SUB_KEY | DELETE, backup.existed);
   if (!root) return;
   ::RegDeleteTreeW(root.get(), backup.reg_key.c_str());
   if (!backup.existed) return;
@@ -1536,30 +1789,42 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
       const std::wstring identity = std::to_wstring(view) + L"|" +
                                     Lower(plan.operation.reg_key);
       if (applied_registry.insert(identity).second) {
-        bool captured = true;
-        for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
-          RegistryBackup backup;
-          if (!CaptureRegistryBackup(hive, view, plan.operation.reg_key,
-                                     &backup)) {
-            captured = false;
+        if (plan.remove_registry) {
+          if (!RemoveMatchingRegistryKeys(plan, view, &registry_backups)) {
+            success = false;
+            SetOperationError(
+                error,
+                L"The Native Instruments registry could not be updated.",
+                plan.operation);
             break;
           }
-          registry_backups.emplace_back(std::move(backup));
-        }
-        if (!captured) {
-          success = false;
-          SetOperationError(
-              error,
-              L"A Native Instruments registry backup could not be created.",
-              plan.operation);
-          break;
-        }
-        if (!ApplyRegistryPlan(plan, view)) {
-          success = false;
-          SetOperationError(
-              error, L"The Native Instruments registry could not be updated.",
-              plan.operation);
-          break;
+        } else {
+          bool captured = true;
+          for (const HKEY hive : {HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER}) {
+            RegistryBackup backup;
+            if (!CaptureRegistryBackup(hive, view, plan.operation.reg_key,
+                                       &backup)) {
+              captured = false;
+              break;
+            }
+            registry_backups.emplace_back(std::move(backup));
+          }
+          if (!captured) {
+            success = false;
+            SetOperationError(
+                error,
+                L"A Native Instruments registry backup could not be created.",
+                plan.operation);
+            break;
+          }
+          if (!ApplyRegistryPlan(plan, view)) {
+            success = false;
+            SetOperationError(
+                error,
+                L"The Native Instruments registry could not be updated.",
+                plan.operation);
+            break;
+          }
         }
       }
       result.changed_paths.push_back(

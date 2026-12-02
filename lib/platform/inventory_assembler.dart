@@ -19,6 +19,7 @@ class InventoryAssembler {
     String? registrySubKey,
     String? serviceCenterStem,
     String? installedProductStem,
+    String? originPath,
     String? snpid,
     String? contentPath,
     String? minimumKontaktVersion,
@@ -35,6 +36,7 @@ class InventoryAssembler {
     final cleanRegistrySubKey = _clean(registrySubKey);
     final cleanServiceCenterStem = _clean(serviceCenterStem);
     final cleanInstalledProductStem = _clean(installedProductStem);
+    final cleanOriginPath = _clean(originPath);
 
     final candidateIdentities = <String>{
       _normalize(cleanName),
@@ -76,13 +78,22 @@ class InventoryAssembler {
         ..visibility ??= visibility
         ..userListIndex ??= userListIndex;
     }
+    if (regKey != null && regKey.trim().isNotEmpty) {
+      match.addRegistryKey(regKey);
+    }
     if (cleanRegKey != null) match.addRegistryKey(cleanRegKey);
+    if (registrySubKey != null && registrySubKey.trim().isNotEmpty) {
+      match.addRegistryKey(registrySubKey);
+    }
     if (cleanRegistrySubKey != null) match.addRegistryKey(cleanRegistrySubKey);
     if (cleanServiceCenterStem != null) {
       match.addServiceCenterStem(cleanServiceCenterStem);
     }
     if (cleanInstalledProductStem != null) {
       match.addInstalledProductStem(cleanInstalledProductStem);
+    }
+    if (cleanOriginPath != null) {
+      match.addOriginPath(originPath!);
     }
     if (source == RegistrationSource.serviceCenter) {
       match.addServiceCenterStem(cleanName);
@@ -122,6 +133,7 @@ class InventoryAssembler {
             installedProductStems: Set<String>.unmodifiable(
               item.installedProductStems,
             ),
+            originPaths: Set<String>.unmodifiable(item.originPaths),
           );
         })
         .toList(growable: false);
@@ -150,6 +162,7 @@ class _MutableLibrary {
   final Set<String> registryKeys = <String>{};
   final Set<String> serviceCenterStems = <String>{};
   final Set<String> installedProductStems = <String>{};
+  final Set<String> originPaths = <String>{};
 
   bool matchesIdentity(String normalizedCandidate) {
     if (InventoryAssembler._normalize(name) == normalizedCandidate) {
@@ -178,7 +191,12 @@ class _MutableLibrary {
   }
 
   void addRegistryKey(String value) {
-    _addCaseInsensitive(registryKeys, value);
+    if (InventoryAssembler._normalize(value).isEmpty) return;
+    final lower = value.toLowerCase();
+    if (registryKeys.any((existing) => existing.toLowerCase() == lower)) {
+      return;
+    }
+    registryKeys.add(value);
   }
 
   void addServiceCenterStem(String value) {
@@ -187,6 +205,15 @@ class _MutableLibrary {
 
   void addInstalledProductStem(String value) {
     _addCaseInsensitive(installedProductStems, value);
+  }
+
+  void addOriginPath(String value) {
+    if (value.trim().isEmpty) return;
+    final lower = value.toLowerCase();
+    if (originPaths.any((existing) => existing.toLowerCase() == lower)) {
+      return;
+    }
+    originPaths.add(value);
   }
 
   void _addCaseInsensitive(Set<String> target, String value) {

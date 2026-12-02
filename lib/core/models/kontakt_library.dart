@@ -52,6 +52,7 @@ class KontaktLibrary {
     this.registryKeys = const <String>{},
     this.serviceCenterStems = const <String>{},
     this.installedProductStems = const <String>{},
+    this.originPaths = const <String>{},
   });
 
   static final RegExp _kontaktEnginePattern = RegExp(
@@ -93,6 +94,7 @@ class KontaktLibrary {
   final Set<String> registryKeys;
   final Set<String> serviceCenterStems;
   final Set<String> installedProductStems;
+  final Set<String> originPaths;
 
   bool get hasServiceCenter =>
       sources.contains(RegistrationSource.serviceCenter);
@@ -157,6 +159,7 @@ class KontaktLibrary {
     Set<String>? registryKeys,
     Set<String>? serviceCenterStems,
     Set<String>? installedProductStems,
+    Set<String>? originPaths,
   }) {
     return KontaktLibrary(
       id: id ?? this.id,
@@ -176,6 +179,7 @@ class KontaktLibrary {
       serviceCenterStems: serviceCenterStems ?? this.serviceCenterStems,
       installedProductStems:
           installedProductStems ?? this.installedProductStems,
+      originPaths: originPaths ?? this.originPaths,
     );
   }
 }

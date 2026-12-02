@@ -491,6 +491,141 @@ bool WriteClassicOrder(const std::vector<ClassicOrderEntry>& entries) {
   return success;
 }
 
+bool IsProtectedEngineIdentity(const std::wstring& value) {
+  const std::wstring normalized = Normalize(value);
+  if (normalized.empty()) return true;
+  if (normalized == L"kontakt" || normalized == L"kontakt player" ||
+      normalized == L"service center" || normalized == L"service center 2" ||
+      normalized == L"nativeaccess" || normalized == L"native access" ||
+      normalized == L"native access 2" || normalized == L"controller editor") {
+    return true;
+  }
+  constexpr wchar_t kPrefix[] = L"kontakt ";
+  if (normalized.size() <= 8 || normalized.compare(0, 8, kPrefix) != 0) {
+    return false;
+  }
+  std::wstring rest = normalized.substr(8);
+  constexpr wchar_t kPlayerSuffix[] = L" player";
+  if (rest.size() > 7 &&
+      rest.compare(rest.size() - 7, 7, kPlayerSuffix) == 0) {
+    rest.resize(rest.size() - 7);
+  }
+  if (rest.empty()) return false;
+  bool needs_digit = true;
+  for (const wchar_t character : rest) {
+    if (character >= L'0' && character <= L'9') {
+      needs_digit = false;
+    } else if (character == L'.' && !needs_digit) {
+      needs_digit = true;
+    } else {
+      return false;
+    }
+  }
+  return !needs_digit;
+}
+
+std::wstring NormalizeContentPath(std::wstring value) {
+  value = Normalize(std::move(value));
+  std::replace(value.begin(), value.end(), L'/', L'\\');
+  while (value.size() > 3 && value.back() == L'\\') {
+    value.pop_back();
+  }
+  return value;
+}
+
+std::optional<flutter::EncodableList> RemoveCurrentUserKeys(
+    const flutter::EncodableValue* arguments) {
+  if (arguments == nullptr) return std::nullopt;
+  const auto* payload = std::get_if<flutter::EncodableMap>(arguments);
+  if (payload == nullptr) return std::nullopt;
+
+  std::unordered_set<std::wstring> raw_targets;
+  std::unordered_set<std::wstring> normalized_targets;
+  if (const auto* raw_list_val = MapValue(*payload, "identities")) {
+    if (const auto* list = std::get_if<flutter::EncodableList>(raw_list_val)) {
+      for (const auto& item : *list) {
+        const auto* text = std::get_if<std::string>(&item);
+        if (text == nullptr) continue;
+        const auto wide = Utf16FromUtf8(*text);
+        if (!wide.has_value() || wide->empty() ||
+            IsProtectedEngineIdentity(*wide)) {
+          continue;
+        }
+        raw_targets.insert(*wide);
+        const std::wstring norm = Normalize(*wide);
+        if (!norm.empty()) normalized_targets.insert(norm);
+      }
+    }
+  }
+
+  std::unordered_set<std::wstring> content_paths;
+  if (const auto* path_list_val = MapValue(*payload, "contentPaths")) {
+    if (const auto* list = std::get_if<flutter::EncodableList>(path_list_val)) {
+      for (const auto& item : *list) {
+        const auto* text = std::get_if<std::string>(&item);
+        if (text == nullptr) continue;
+        const auto wide = Utf16FromUtf8(*text);
+        if (!wide.has_value()) continue;
+        const std::wstring norm_path = NormalizeContentPath(*wide);
+        if (!norm_path.empty()) content_paths.insert(norm_path);
+      }
+    }
+  }
+
+  flutter::EncodableList removed;
+  if (normalized_targets.empty() && content_paths.empty()) return removed;
+
+  for (const REGSAM view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
+    HKEY raw_root = nullptr;
+    const LONG open_status = ::RegOpenKeyExW(
+        HKEY_CURRENT_USER, kNativeInstrumentsKey, 0,
+        KEY_READ | KEY_WRITE | DELETE | view, &raw_root);
+    if (open_status == ERROR_FILE_NOT_FOUND) continue;
+    if (open_status != ERROR_SUCCESS) continue;
+    ScopedRegistryKey root(raw_root);
+
+    const std::vector<std::wstring> subkeys = SubKeyNames(root.get());
+    for (const std::wstring& subkey_name : subkeys) {
+      if (IsProtectedEngineIdentity(subkey_name)) continue;
+      bool matches =
+          raw_targets.find(subkey_name) != raw_targets.end() ||
+          normalized_targets.find(Normalize(subkey_name)) !=
+              normalized_targets.end();
+      if (!matches) {
+        ScopedRegistryKey product =
+            OpenKey(root.get(), subkey_name, KEY_READ | view);
+        if (product) {
+          const std::wstring reg_key =
+              Normalize(ReadString(product.get(), L"RegKey").value_or(L""));
+          const std::wstring name =
+              Normalize(ReadString(product.get(), L"Name").value_or(L""));
+          const std::wstring dir = NormalizeContentPath(
+              ReadString(product.get(), L"ContentDir").value_or(L""));
+          if ((!reg_key.empty() && !IsProtectedEngineIdentity(reg_key) &&
+               normalized_targets.find(reg_key) != normalized_targets.end()) ||
+              (!name.empty() && !IsProtectedEngineIdentity(name) &&
+               normalized_targets.find(name) != normalized_targets.end()) ||
+              (!dir.empty() &&
+               content_paths.find(dir) != content_paths.end())) {
+            matches = true;
+          }
+        }
+      }
+      if (!matches) continue;
+      const LONG del_status =
+          ::RegDeleteTreeW(root.get(), subkey_name.c_str());
+      if (del_status == ERROR_SUCCESS) {
+        const std::wstring prefix =
+            view == KEY_WOW64_32KEY
+                ? L"HKCU\\SOFTWARE\\WOW6432Node\\Native Instruments\\"
+                : L"HKCU\\SOFTWARE\\Native Instruments\\";
+        removed.emplace_back(Utf8FromUtf16((prefix + subkey_name).c_str()));
+      }
+    }
+  }
+  return removed;
+}
+
 std::optional<flutter::EncodableList> ReadRegistryInventory(
     std::string* error_code, std::string* error_message) {
   UserListIndexes user_list_indexes;
@@ -498,20 +633,24 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
   AddUserListIndexes(KEY_WOW64_32KEY, &user_list_indexes);
 
   flutter::EncodableList records;
-  std::unordered_set<std::wstring> seen;
   bool access_denied = false;
   // Kontakt lists machine-wide (HKLM) and per-user (HKCU) registrations;
-  // read both hives so per-user libraries appear in the inventory too.
-  // HKLM comes first so it wins when a library exists in both hives.
+  // read all four views so per-user and WOW6432Node keys are never shadowed
+  // behind an earlier hive. HKLM comes first so it wins when merging values.
   struct RootSpec {
     HKEY hive;
     REGSAM view;
+    const wchar_t* prefix;
   };
   const RootSpec kRoots[] = {
-      {HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY},
-      {HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY},
-      {HKEY_CURRENT_USER, KEY_WOW64_64KEY},
-      {HKEY_CURRENT_USER, KEY_WOW64_32KEY},
+      {HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY,
+       L"HKLM\\SOFTWARE\\Native Instruments\\"},
+      {HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY,
+       L"HKLM\\SOFTWARE\\WOW6432Node\\Native Instruments\\"},
+      {HKEY_CURRENT_USER, KEY_WOW64_64KEY,
+       L"HKCU\\SOFTWARE\\Native Instruments\\"},
+      {HKEY_CURRENT_USER, KEY_WOW64_32KEY,
+       L"HKCU\\SOFTWARE\\WOW6432Node\\Native Instruments\\"},
   };
   for (const RootSpec& root_spec : kRoots) {
     const REGSAM view = root_spec.view;
@@ -533,10 +672,9 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
     ScopedRegistryKey root(raw_root);
 
     for (const std::wstring& subkey_name : SubKeyNames(root.get())) {
-      const std::wstring identity = Normalize(subkey_name);
-      if (identity.empty() || seen.find(identity) != seen.end()) continue;
+      if (Normalize(subkey_name).empty()) continue;
 
-      ScopedRegistryKey product = OpenKey(root.get(), subkey_name);
+      ScopedRegistryKey product = OpenKey(root.get(), subkey_name, KEY_READ | view);
       if (!product) continue;
       std::wstring reg_key =
           ReadString(product.get(), L"RegKey").value_or(subkey_name);
@@ -548,6 +686,8 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
       SetString(&record, "name", name);
       SetString(&record, "regKey", reg_key);
       SetString(&record, "subKey", subkey_name);
+      SetString(&record, "hivePath",
+                std::wstring(root_spec.prefix) + subkey_name);
       const std::optional<std::wstring> snpid =
           ReadString(product.get(), L"SNPID");
       if (snpid.has_value() && !snpid->empty()) {
@@ -575,7 +715,6 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
       }
 
       records.emplace_back(std::move(record));
-      seen.insert(identity);
     }
   }
   if (records.empty() && access_denied) {
@@ -606,6 +745,20 @@ RegistryBridge::~RegistryBridge() {
 void RegistryBridge::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "isKontaktRunning") {
+    result->Success(flutter::EncodableValue(IsKontaktRunning()));
+    return;
+  }
+  if (call.method_name() == "removeCurrentUserKeys") {
+    const auto removed = RemoveCurrentUserKeys(call.arguments());
+    if (!removed.has_value()) {
+      result->Error("invalid_arguments",
+                    "The per-user registry removal request is invalid.");
+      return;
+    }
+    result->Success(flutter::EncodableValue(*removed));
+    return;
+  }
   if (call.method_name() == "writeClassicOrder") {
     if (IsKontaktRunning()) {
       result->Error(

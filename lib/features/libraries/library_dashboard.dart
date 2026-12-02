@@ -793,13 +793,17 @@ class _LibraryActionController {
           ) ??
           false;
       if (!confirmed || !context.mounted) return;
-      await runMutation(context, () async {
-        await controller.upsertCandidates(
-          preview.matches.map((match) => match.candidate).toList(),
-          repair: true,
-        );
-        controller.clearSelection();
-      }, onSuccess: () => _showRemainingRepairIssues(context, preview.matches));
+      await runMutation(
+        context,
+        () async {
+          await controller.upsertCandidates(
+            preview.matches.map((match) => match.candidate).toList(),
+            repair: true,
+          );
+          controller.clearSelection();
+        },
+        onSuccess: () => _showRemainingRepairIssues(context, preview.matches),
+      );
     } catch (error) {
       if (context.mounted) await _showMutationError(context, error);
     }
@@ -885,7 +889,12 @@ class _LibraryActionController {
         ) ??
         false;
     if (!confirmed || !context.mounted) return;
-    await runMutation(context, () => controller.removeLibrary(library));
+    await runMutation(
+      context,
+      () => controller.removeLibrary(library),
+      onSuccess: () =>
+          _showRemainingRemovedLibraries(context, <KontaktLibrary>[library]),
+    );
   }
 
   Future<void> removeLibraries(
@@ -893,54 +902,73 @@ class _LibraryActionController {
     List<KontaktLibrary> libraries,
   ) async {
     if (libraries.isEmpty) return;
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            icon: const Icon(
-              Icons.delete_outline_rounded,
-              color: Color(0xFFFF806E),
-            ),
-            title: Text(
-              context.l10n.format('confirmRemoveMultipleTitle', {
-                'count': libraries.length,
-              }),
-            ),
-            content: SizedBox(
-              width: 480,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.tr('confirmRemoveMessage')),
-                  const SizedBox(height: 12),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 220),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: libraries.length,
-                      itemBuilder: (context, index) => ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.album_outlined, size: 20),
-                        title: Text(libraries[index].name),
+    final scrollController = ScrollController();
+    final bool confirmed;
+    try {
+      confirmed =
+          await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                color: Color(0xFFFF806E),
+              ),
+              title: Text(
+                context.l10n.format('confirmRemoveMultipleTitle', {
+                  'count': libraries.length,
+                }),
+              ),
+              content: SizedBox(
+                width: 480,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(context.l10n.tr('confirmRemoveMessage')),
+                    const SizedBox(height: 12),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: (MediaQuery.sizeOf(context).height * 0.4)
+                            .clamp(200.0, 420.0)
+                            .toDouble(),
+                      ),
+                      child: Scrollbar(
+                        controller: scrollController,
+                        thumbVisibility: true,
+                        child: ListView.builder(
+                          controller: scrollController,
+                          shrinkWrap: true,
+                          itemCount: libraries.length,
+                          itemBuilder: (context, index) => ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.album_outlined, size: 20),
+                            title: Text(libraries[index].name),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    context.l10n.tr('contentWillRemain'),
-                    style: const TextStyle(color: Color(0xFF61D39A)),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Text(
+                      context.l10n.tr('contentWillRemain'),
+                      style: const TextStyle(color: Color(0xFF61D39A)),
+                    ),
+                  ],
+                ),
               ),
+              actions: _confirmationActions(context, destructive: true),
             ),
-            actions: _confirmationActions(context, destructive: true),
-          ),
-        ) ??
-        false;
+          ) ??
+          false;
+    } finally {
+      scrollController.dispose();
+    }
     if (!confirmed || !context.mounted) return;
-    await runMutation(context, () => controller.removeLibraries(libraries));
+    await runMutation(
+      context,
+      () => controller.removeLibraries(libraries),
+      onSuccess: () => _showRemainingRemovedLibraries(context, libraries),
+    );
   }
 
   Future<bool> _confirmCandidates(
@@ -1135,6 +1163,60 @@ class _LibraryActionController {
                 ],
                 const SizedBox(height: 4),
                 Text(context.l10n.tr('repairRemainingAdvice')),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.tr('close')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showRemainingRemovedLibraries(
+    BuildContext context,
+    List<KontaktLibrary> removedLibraries,
+  ) {
+    final currentLibraries =
+        controller.snapshot?.libraries ?? const <KontaktLibrary>[];
+    final lines = <String>[];
+    for (final target in removedLibraries) {
+      for (final remaining in currentLibraries) {
+        final sameId = remaining.id == target.id;
+        final sameName =
+            remaining.name.trim().toLowerCase() ==
+            target.name.trim().toLowerCase();
+        if (!sameId && !sameName) continue;
+        final origins = remaining.originPaths.isNotEmpty
+            ? remaining.originPaths.join('\n  • ')
+            : remaining.sources.map((s) => s.name).join(', ');
+        lines.add('${remaining.name}:\n  • $origins');
+        break;
+      }
+    }
+    if (lines.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_rounded),
+        title: Text(context.l10n.tr('removeRemainingTitle')),
+        content: SizedBox(
+          width: 540,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 380),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Text(context.l10n.tr('removeRemainingAdvice')),
+                const SizedBox(height: 10),
+                for (final line in lines) ...[
+                  SelectableText(line),
+                  const SizedBox(height: 8),
+                ],
               ],
             ),
           ),
@@ -2314,10 +2396,16 @@ class _LibraryCard extends StatelessWidget {
       catalogConflictOwner: library.catalogConflictOwner,
     );
     final primary = ordered.first;
+    final tooltipLines = <String>[
+      ...ordered.map(textOf),
+      if (library.originPaths.isNotEmpty)
+        '${context.l10n.tr('diagnosticSourcesLabel')}: '
+            '${library.originPaths.join('; ')}',
+    ];
     return <Widget>[
       const SizedBox(height: 2),
       Tooltip(
-        message: ordered.map(textOf).join('\n'),
+        message: tooltipLines.join('\n'),
         child: Text(
           textOf(primary),
           maxLines: 1,
@@ -2468,16 +2556,21 @@ class _DiagnosticsView extends StatelessWidget {
                             actionKey:
                                 'diagnostic-actions-${library.id}-${issue.code}',
                             title: library.name,
-                            message: context.l10n.issueMessage(
-                              issue.code,
-                              issue.message,
-                              version: library.minimumKontaktVersion,
-                              visibility: library.visibility,
-                              snpid: library.snpid,
-                              catalogSnpid: library.catalogSnpid,
-                              catalogConflictOwner:
-                                  library.catalogConflictOwner,
-                            ),
+                            message: <String>[
+                              context.l10n.issueMessage(
+                                issue.code,
+                                issue.message,
+                                version: library.minimumKontaktVersion,
+                                visibility: library.visibility,
+                                snpid: library.snpid,
+                                catalogSnpid: library.catalogSnpid,
+                                catalogConflictOwner:
+                                    library.catalogConflictOwner,
+                              ),
+                              if (library.originPaths.isNotEmpty)
+                                '${context.l10n.tr('diagnosticSourcesLabel')}: '
+                                    '${library.originPaths.join(' | ')}',
+                            ].join('\n'),
                             severity: issue.severity,
                             suffix: library.snpid?.toUpperCase(),
                           ),
