@@ -16,7 +16,7 @@ class NicntContainer {
   static const int xmlOffset = 0x100;
   static const int mtdPartitionSize = 0x7D100; // 512,256 bytes
   static const int tocHeaderOffset = 0x7D220; // 512,544 bytes
-  static const int tocFirstRecordRelOffset = 0x268;
+  static const int tocFirstRecordRelOffset = 0x260;
   static const int tocRecordSize = 0x280; // 640 bytes
   static const int payloadRelOffset = 0x260;
 
@@ -53,7 +53,7 @@ class NicntContainer {
     ];
 
     final recordsBytesLength = resources.length * tocRecordSize;
-    const endMarkerLength = 24;
+    const endMarkerLength = 32;
     final toc2Offset =
         tocHeaderOffset +
         tocFirstRecordRelOffset +
@@ -71,6 +71,9 @@ class NicntContainer {
     // 1. Header 1: NI FC MTD + UTF-16LE version + UTF-8 ProductHints XML.
     buffer.setRange(0, mtdBytes.length, mtdBytes);
     _writeUtf16LeNullTerminated(buffer, versionOffset, version);
+    view.setUint32(0x84, 1, Endian.little);
+    view.setUint32(0x90, 512000, Endian.little);
+    view.setUint32(0x94, 512000, Endian.little);
     buffer.setRange(xmlOffset, xmlOffset + xmlBytes.length, xmlBytes);
 
     // 2. Header 2: NI FC MTD at 0x7D100.
@@ -80,6 +83,15 @@ class NicntContainer {
       mtdBytes,
     );
 
+    view.setUint32(mtdPartitionSize + 0x84, 2, Endian.little);
+    view.setUint32(mtdPartitionSize + 0x90, 1, Endian.little);
+    view.setUint64(mtdPartitionSize + 0x100, 1, Endian.little);
+    for (var i = 0; i < 8; i++) {
+      buffer[mtdPartitionSize + 0x108 + i] = 0xf0;
+    }
+    view.setUint64(mtdPartitionSize + 0x110, resources.length, Endian.little);
+    view.setUint64(mtdPartitionSize + 0x118, totalPayloadLength, Endian.little);
+
     // 3. TOC 1: NI FC TOC at 0x7D220 + 640-byte entries.
     buffer.setRange(
       tocHeaderOffset,
@@ -87,28 +99,23 @@ class NicntContainer {
       tocBytes,
     );
     var recordPos = tocHeaderOffset + tocFirstRecordRelOffset;
-    var cumulativeEnd = 0;
+    var offset = 0;
     for (var i = 0; i < resources.length; i++) {
       final resource = resources[i];
-      cumulativeEnd += resource.bytes.length;
-      view.setInt64(recordPos, i + 1, Endian.little);
+      view.setUint64(recordPos, offset, Endian.little);
+      view.setUint64(recordPos + 8, i + 1, Endian.little);
       _writeUtf16LeNullTerminated(
         buffer,
-        recordPos + 24,
+        recordPos + 0x20,
         resource.name,
-        maxBytes: tocRecordSize - 24 - 8,
+        maxBytes: tocRecordSize - 0x20,
       );
-      view.setInt64(
-        recordPos + tocRecordSize - 8,
-        cumulativeEnd,
-        Endian.little,
-      );
+      offset += resource.bytes.length;
       recordPos += tocRecordSize;
     }
-
-    // End-of-records marker: 8x 0xF1 + 16x 0x00.
+    view.setUint64(recordPos, totalPayloadLength, Endian.little);
     for (var i = 0; i < 8; i++) {
-      buffer[recordPos + i] = 0xF1;
+      buffer[recordPos + 8 + i] = 0xf1;
     }
 
     // 4. TOC 2: NI FC TOC + payload header padding + concatenated payloads.
@@ -123,6 +130,34 @@ class NicntContainer {
       writeOffset += resource.bytes.length;
     }
     return buffer;
+  }
+
+  /// Checks the XML extent declared by an NI container header. Plain XML is
+  /// not treated as a binary container and should be diagnosed separately.
+  static bool validateContainerBytes(Uint8List data) {
+    if (data.length < xmlOffset || !_startsWithMagic(data)) return false;
+    final size = ByteData.sublistView(data).getUint32(0x90, Endian.little);
+    if (size == 0 || size > data.length - xmlOffset) return false;
+    final start = _indexOfBytes(
+      data,
+      ascii.encode('<ProductHints'),
+      xmlOffset,
+      maxStart: xmlOffset + size,
+    );
+    if (start < 0) return false;
+    return _indexOfBytes(
+          data,
+          ascii.encode('</ProductHints>'),
+          start,
+          maxStart: xmlOffset + size,
+        ) >=
+        0;
+  }
+
+  static bool _startsWithMagic(Uint8List data) {
+    final magic = ascii.encode(mtdMagic);
+    return data.length >= magic.length &&
+        List.generate(magic.length, (i) => i).every((i) => data[i] == magic[i]);
   }
 
   /// Patches `<ProductHints>` inside [originalBytes] while keeping any binary
@@ -192,34 +227,18 @@ class NicntContainer {
         originalBytes,
         xmlEnd + zeroPadCount,
       );
+      if (_startsWithMagic(out) && xmlStart >= xmlOffset) {
+        final header = ByteData.sublistView(out);
+        final declared = header.getUint32(0x90, Endian.little);
+        final needed = xmlStart - xmlOffset + newXmlBytes.length;
+        if (declared < needed) {
+          header.setUint32(0x90, needed, Endian.little);
+          header.setUint32(0x94, needed, Endian.little);
+        }
+      }
       return out;
     }
 
-    // Tight container with zero padding: fall back to exact-length `<SNPID>`
-    // in-place byte replacement when old and new SNPID have equal UTF-8 length.
-    final snpidOpen = ascii.encode('<SNPID>');
-    final snpidClose = ascii.encode('</SNPID>');
-    final sOpen = _indexOfBytes(
-      originalBytes,
-      snpidOpen,
-      hintsStart,
-      maxStart: xmlEnd,
-    );
-    if (sOpen >= 0) {
-      final valStart = sOpen + snpidOpen.length;
-      final sClose = _indexOfBytes(
-        originalBytes,
-        snpidClose,
-        valStart,
-        maxStart: xmlEnd,
-      );
-      final replacement = utf8.encode(newSnpid);
-      if (sClose >= 0 && (sClose - valStart) == replacement.length) {
-        final out = Uint8List.fromList(originalBytes);
-        out.setRange(valStart, sClose, replacement);
-        return out;
-      }
-    }
     return null;
   }
 
@@ -254,11 +273,14 @@ class NicntContainer {
           candidate.productHintsXml,
           newSnpid: candidate.metadata.snpid,
         );
-        if (patched != null) {
-          await _writeAtomicIgnoreReadOnly(nicntFile, patched);
+        if (patched == null) {
+          throw const FormatException(
+            'The NICNT has insufficient space for the complete updated metadata; the file was not changed.',
+          );
         }
+        await _writeAtomicIgnoreReadOnly(nicntFile, patched);
       } on FileSystemException {
-        // Read-only media still registers via Service Center XML and Registry.
+        rethrow;
       }
     }
   }
@@ -303,6 +325,7 @@ class NicntContainer {
       } on FileSystemException {
         // Best-effort cleanup.
       }
+      rethrow;
     }
   }
 

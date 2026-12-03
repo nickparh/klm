@@ -456,6 +456,10 @@ class AppLocalizations {
       'issue_content_unavailable':
           'The content path could not be verified temporarily.',
       'issue_duplicate_snpid': 'Another library uses the same SNPID.',
+      'issue_catalog_auth_incomplete':
+          'Registration or NICNT authorization data does not match NativeAccess.xml. Repair it, then check authorization in Native Access.',
+      'issue_container_snpid_mismatch':
+          'The NICNT and registration have different SNPIDs.',
       'issue_catalog_snpid_mismatch':
           'SNPID "{snpid}" conflicts with NativeAccess.xml (expected '
           '"{expected}" — Kontakt hides this library).',
@@ -812,6 +816,10 @@ class AppLocalizations {
       'issue_content_unavailable':
           'La ruta del contenido no pudo verificarse temporalmente.',
       'issue_duplicate_snpid': 'Otra librería utiliza el mismo SNPID.',
+      'issue_catalog_auth_incomplete':
+          'Los datos de autorización del registro o NICNT no coinciden con NativeAccess.xml. Repáralos y comprueba la autorización en Native Access.',
+      'issue_container_snpid_mismatch':
+          'El SNPID de NICNT no coincide con el registro.',
       'issue_catalog_snpid_mismatch':
           'El SNPID "{snpid}" entra en conflicto con NativeAccess.xml (se '
           'esperaba "{expected}" — Kontakt oculta esta librería).',
@@ -1081,6 +1089,10 @@ class AppLocalizations {
       'issue_content_unavailable':
           'Não foi possível verificar temporariamente o caminho do conteúdo.',
       'issue_duplicate_snpid': 'Outra biblioteca usa o mesmo SNPID.',
+      'issue_catalog_auth_incomplete':
+          'Os dados de autorização do registro ou NICNT não correspondem ao NativeAccess.xml. Repare e verifique a autorização no Native Access.',
+      'issue_container_snpid_mismatch':
+          'O SNPID do NICNT não corresponde ao registro.',
       'issue_catalog_snpid_mismatch':
           'O SNPID "{snpid}" entra em conflito com o NativeAccess.xml '
           '(esperado "{expected}" — o Kontakt oculta esta biblioteca).',
@@ -1285,6 +1297,9 @@ class AppLocalizations {
       'issue_content_permission_denied': '系统不允许 KLM 验证内容路径。',
       'issue_content_unavailable': '暂时无法验证内容路径。',
       'issue_duplicate_snpid': '另一个音色库使用相同的 SNPID。',
+      'issue_catalog_auth_incomplete':
+          '注册信息或 NICNT 的授权数据与 NativeAccess.xml 不一致。请修复并在 Native Access 中检查授权。',
+      'issue_container_snpid_mismatch': 'NICNT 与注册信息中的 SNPID 不一致。',
       'issue_catalog_snpid_mismatch':
           'SNPID“{snpid}”与 NativeAccess.xml 冲突（应为“{expected}”——Kontakt 会隐藏此音色库）。',
       'issue_catalog_snpid_collision':
@@ -1513,6 +1528,10 @@ class AppLocalizations {
       'issue_content_unavailable':
           'Не удалось временно проверить путь к контенту.',
       'issue_duplicate_snpid': 'Этот же SNPID используется другой библиотекой.',
+      'issue_catalog_auth_incomplete':
+          'Данные авторизации в регистрации или NICNT не совпадают с NativeAccess.xml. Исправьте библиотеку и проверьте авторизацию в Native Access.',
+      'issue_container_snpid_mismatch':
+          'SNPID в NICNT не совпадает с регистрацией.',
       'issue_catalog_snpid_mismatch':
           'SNPID «{snpid}» конфликтует с NativeAccess.xml (ожидается '
           '«{expected}» — Kontakt скрывает библиотеку).',

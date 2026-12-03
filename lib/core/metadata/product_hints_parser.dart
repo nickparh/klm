@@ -41,6 +41,8 @@ class ProductHintsParser {
     required String snpid,
     String? company,
     String? upid,
+    String? hu,
+    String? jdx,
     String authSystem = 'RAS2',
     int visibility = 3,
     String? minimumKontaktVersion,
@@ -90,6 +92,12 @@ class ProductHintsParser {
             builder.element(
               'ProductSpecific',
               nest: () {
+                if (hu != null && hu.trim().isNotEmpty) {
+                  builder.element('HU', nest: hu.trim());
+                }
+                if (jdx != null && jdx.trim().isNotEmpty) {
+                  builder.element('JDX', nest: jdx.trim());
+                }
                 builder.element(
                   'Visibility',
                   attributes: const {'type': 'Number'},
@@ -111,6 +119,10 @@ class ProductHintsParser {
     required String snpid,
     String? company,
     String? upid,
+    String? hu,
+    String? jdx,
+    String? authSystem,
+    String? minimumKontaktVersion,
   }) {
     try {
       final extracted = _extractProductHints(sourceXml);
@@ -125,6 +137,10 @@ class ProductHintsParser {
           snpid: snpid,
           company: company,
           upid: upid,
+          hu: hu,
+          jdx: jdx,
+          authSystem: authSystem ?? 'RAS2',
+          minimumKontaktVersion: minimumKontaktVersion,
         );
       }
       final product = directProducts.single;
@@ -138,10 +154,30 @@ class ProductHintsParser {
           _value(product, 'Company').isEmpty) {
         _setOrInsertChildText(product, 'Company', company.trim());
       }
-      if (upid != null &&
-          upid.trim().isNotEmpty &&
-          _value(product, 'UPID').isEmpty) {
+      if (upid != null && upid.trim().isNotEmpty) {
         _setOrInsertChildText(product, 'UPID', upid.trim());
+      }
+      if (authSystem != null && authSystem.trim().isNotEmpty) {
+        _setOrInsertChildText(product, 'AuthSystem', authSystem.trim());
+      }
+      if ((hu?.isNotEmpty ?? false) || (jdx?.isNotEmpty ?? false)) {
+        var specific = product.childElements
+            .where((e) => e.name.local == 'ProductSpecific')
+            .firstOrNull;
+        if (specific == null) {
+          specific = XmlElement(XmlName('ProductSpecific'));
+          product.children.add(specific);
+        }
+        if (hu != null && hu.isNotEmpty) {
+          _setOrInsertChildText(specific, 'HU', hu);
+        }
+        if (jdx != null && jdx.isNotEmpty) {
+          _setOrInsertChildText(specific, 'JDX', jdx);
+        }
+        _setOrInsertChildText(specific, 'Visibility', '3');
+        specific.childElements
+            .firstWhere((e) => e.name.local == 'Visibility')
+            .setAttribute('type', 'Number');
       }
       final serialized = root.toXmlString();
       final declaration =
@@ -155,6 +191,10 @@ class ProductHintsParser {
         snpid: snpid,
         company: company,
         upid: upid,
+        hu: hu,
+        jdx: jdx,
+        authSystem: authSystem ?? 'RAS2',
+        minimumKontaktVersion: minimumKontaktVersion,
       );
     }
   }
@@ -393,7 +433,7 @@ class ProductHintsParser {
 
     var fragment = source
         .substring(start, end + endMarker.length)
-        .replaceAll('\u0000', '');
+        .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '');
     final declaration = RegExp(
       r'''<\?xml[^>]*\?>''',
     ).firstMatch(source.substring(0, start))?.group(0);

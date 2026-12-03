@@ -47,6 +47,10 @@ class KontaktLibrary {
     this.minimumKontaktVersion,
     this.visibility,
     this.userListIndex,
+    this.hu,
+    this.jdx,
+    this.upid,
+    this.authSystem,
     this.sources = const <RegistrationSource>{},
     this.issues = const <LibraryIssue>[],
     this.registryKeys = const <String>{},
@@ -89,6 +93,10 @@ class KontaktLibrary {
   final String? minimumKontaktVersion;
   final int? visibility;
   final int? userListIndex;
+  final String? hu;
+  final String? jdx;
+  final String? upid;
+  final String? authSystem;
   final Set<RegistrationSource> sources;
   final List<LibraryIssue> issues;
   final Set<String> registryKeys;
@@ -138,6 +146,8 @@ class KontaktLibrary {
     'catalog_snpid_collision',
     'duplicate_snpid',
     'missing_snpid',
+    'catalog_auth_incomplete',
+    'container_snpid_mismatch',
   };
 
   bool get needsSnpidAlignment =>
@@ -170,6 +180,10 @@ class KontaktLibrary {
     String? minimumKontaktVersion,
     int? visibility,
     int? userListIndex,
+    String? hu,
+    String? jdx,
+    String? upid,
+    String? authSystem,
     Set<RegistrationSource>? sources,
     List<LibraryIssue>? issues,
     Set<String>? registryKeys,
@@ -189,6 +203,10 @@ class KontaktLibrary {
           minimumKontaktVersion ?? this.minimumKontaktVersion,
       visibility: visibility ?? this.visibility,
       userListIndex: userListIndex ?? this.userListIndex,
+      hu: hu ?? this.hu,
+      jdx: jdx ?? this.jdx,
+      upid: upid ?? this.upid,
+      authSystem: authSystem ?? this.authSystem,
       sources: sources ?? this.sources,
       issues: issues ?? this.issues,
       registryKeys: registryKeys ?? this.registryKeys,
@@ -250,9 +268,12 @@ class ProductMetadata {
         .map((application) => application.trim().toLowerCase())
         .where((application) => application.isNotEmpty)
         .toSet();
-    if (normalizedApplications.isNotEmpty) {
-      return normalizedApplications.contains('kontakt');
+    if (normalizedApplications.any((app) => app.contains('kontakt')) ||
+        (poweredBy?.toLowerCase().contains('kontakt') ?? false) ||
+        (icon?.toLowerCase().contains('kontakt') ?? false)) {
+      return true;
     }
+    if (normalizedApplications.isNotEmpty) return false;
 
     final normalizedPoweredBy = poweredBy?.trim().toLowerCase();
     if (normalizedPoweredBy?.isNotEmpty == true) {
@@ -278,6 +299,19 @@ class ProductMetadata {
     'firmware',
   };
 
+  bool get isExplicitlyNonKontaktProduct {
+    if (KontaktLibrary.isKontaktEngineIdentity(name) ||
+        KontaktLibrary.isKontaktEngineIdentity(regKey)) {
+      return true;
+    }
+    final type = productType?.trim().toLowerCase();
+    if (type != null && _nonLibraryProductTypes.contains(type)) return true;
+    if (isKontaktLibraryMetadata || isKontaktContainerMetadata) return false;
+    return applications.isNotEmpty ||
+        (poweredBy?.trim().isNotEmpty ?? false) ||
+        icon?.trim().toLowerCase() == 'reaktor';
+  }
+
   /// Relaxed classification for files inside Kontakt-specific `.nicnt`,
   /// `*_info.nkx`, and `*_info.nkc` containers, where third-party generators
   /// frequently omit `<Type>` or use custom labels like `3rdparty`/`Library`.
@@ -298,9 +332,12 @@ class ProductMetadata {
         .map((application) => application.trim().toLowerCase())
         .where((application) => application.isNotEmpty)
         .toSet();
-    if (normalizedApplications.isNotEmpty) {
-      return normalizedApplications.contains('kontakt');
+    if (normalizedApplications.any((app) => app.contains('kontakt')) ||
+        (poweredBy?.toLowerCase().contains('kontakt') ?? false) ||
+        (icon?.toLowerCase().contains('kontakt') ?? false)) {
+      return true;
     }
+    if (normalizedApplications.isNotEmpty) return false;
 
     final normalizedPoweredBy = poweredBy?.trim().toLowerCase();
     if (normalizedPoweredBy?.isNotEmpty == true) {

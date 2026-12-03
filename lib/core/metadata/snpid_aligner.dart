@@ -11,8 +11,8 @@ class SnpidAligner {
   const SnpidAligner._();
 
   static final RegExp _validSnpidPattern = RegExp(r'^[A-Za-z0-9]{3}$');
-  static const String _firstChars = 'defghijklmnopqrstuvwxyz';
-  static const String _alnumChars = '0123456789abcdefghijklmnopqrstuvwxyz';
+  static const String _firstChars = '123456789abcdef';
+  static const String _alnumChars = '0123456789abcdef';
 
   static List<KontaktLibraryCandidate> alignCandidates(
     Iterable<KontaktLibraryCandidate> candidates, {
@@ -35,7 +35,8 @@ class SnpidAligner {
         name: targetName,
         regKey: targetRegKey,
       );
-      if (catalogMatch == null && candidate.synthesizedNicnt) {
+      if (catalogMatch == null &&
+          (candidate.synthesizedNicnt || candidate.metadata.snpid == '000')) {
         final folderHint = _leafName(candidate.contentPath);
         catalogMatch = catalog?.findLibraryByFolderHint(folderHint);
         if (catalogMatch != null) {
@@ -105,11 +106,18 @@ class SnpidAligner {
           targetRegKey != candidate.metadata.regKey;
       final enrichFromCatalog =
           catalogMatch != null &&
-          ((candidate.metadata.minimumKontaktVersion == null &&
+          ((catalogMatch.hu != null &&
+                  catalogMatch.hu != candidate.metadata.hu) ||
+              (catalogMatch.jdx != null &&
+                  catalogMatch.jdx != candidate.metadata.jdx) ||
+              (catalogMatch.upid != null &&
+                  catalogMatch.upid != candidate.metadata.upid) ||
+              (catalogMatch.authSystem != null &&
+                  catalogMatch.authSystem != candidate.metadata.authSystem) ||
+              (candidate.metadata.minimumKontaktVersion == null &&
                   catalogMatch.minimumKontaktVersion != null) ||
               (candidate.metadata.company == null &&
-                  catalogMatch.company != null) ||
-              (candidate.metadata.upid == null && catalogMatch.upid != null));
+                  catalogMatch.company != null));
 
       if (!identityChanged && !enrichFromCatalog) {
         result.add(candidate);
@@ -121,21 +129,26 @@ class SnpidAligner {
         regKey: targetRegKey,
         snpid: targetSnpid,
         company: candidate.metadata.company ?? catalogMatch?.company,
-        upid: candidate.metadata.upid ?? catalogMatch?.upid,
+        upid: catalogMatch?.upid ?? candidate.metadata.upid,
+        hu: catalogMatch?.hu ?? candidate.metadata.hu,
+        jdx: catalogMatch?.jdx ?? candidate.metadata.jdx,
+        authSystem: catalogMatch?.authSystem ?? candidate.metadata.authSystem,
         minimumKontaktVersion:
             candidate.metadata.minimumKontaktVersion ??
             catalogMatch?.minimumKontaktVersion,
       );
-      final updatedXml = identityChanged
-          ? parser.rewriteXmlIdentity(
-              candidate.productHintsXml,
-              name: targetName,
-              regKey: targetRegKey,
-              snpid: targetSnpid,
-              company: updatedMetadata.company,
-              upid: updatedMetadata.upid,
-            )
-          : candidate.productHintsXml;
+      final updatedXml = parser.rewriteXmlIdentity(
+        candidate.productHintsXml,
+        name: targetName,
+        regKey: targetRegKey,
+        snpid: targetSnpid,
+        company: updatedMetadata.company,
+        upid: updatedMetadata.upid,
+        hu: updatedMetadata.hu,
+        jdx: updatedMetadata.jdx,
+        authSystem: updatedMetadata.authSystem,
+        minimumKontaktVersion: updatedMetadata.minimumKontaktVersion,
+      );
 
       result.add(
         candidate.copyWith(
@@ -145,7 +158,7 @@ class SnpidAligner {
           patchExistingNicnt:
               candidate.patchExistingNicnt ||
               (!candidate.synthesizedNicnt &&
-                  identityChanged &&
+                  (identityChanged || enrichFromCatalog) &&
                   targetMetadataPath.toLowerCase().endsWith('.nicnt')),
         ),
       );

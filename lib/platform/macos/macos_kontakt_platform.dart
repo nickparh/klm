@@ -136,12 +136,14 @@ class MacOSKontaktPlatform implements KontaktPlatform {
       try {
         final metadata = _parser.parseBytes(await entity.readAsBytes());
         if (!metadata.isKontaktLibraryMetadata) {
-          _addIdentities(
-            excludedIdentities,
-            metadata.name,
-            metadata.regKey,
-            null,
-          );
+          if (metadata.isExplicitlyNonKontaktProduct) {
+            _addIdentities(
+              excludedIdentities,
+              metadata.name,
+              metadata.regKey,
+              null,
+            );
+          }
           continue;
         }
         _addIdentities(
@@ -154,6 +156,10 @@ class MacOSKontaktPlatform implements KontaktPlatform {
           name: metadata.name,
           regKey: metadata.regKey,
           snpid: metadata.snpid,
+          hu: metadata.hu,
+          jdx: metadata.jdx,
+          upid: metadata.upid,
+          authSystem: metadata.authSystem,
           minimumKontaktVersion: metadata.minimumKontaktVersion,
           source: RegistrationSource.serviceCenter,
         );

@@ -1195,6 +1195,7 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
           {L"RegKey", operation.reg_key},
           {L"SNPID", *operation.snpid},
           {L"ContentDir", *operation.content_path},
+          {L"ContentVersion", L"1.0.0"},
       };
       if (operation.hu.has_value()) {
         plan.registry_strings.push_back({L"HU", *operation.hu});

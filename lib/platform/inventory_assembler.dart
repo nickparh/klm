@@ -21,6 +21,10 @@ class InventoryAssembler {
     String? installedProductStem,
     String? originPath,
     String? snpid,
+    String? hu,
+    String? jdx,
+    String? upid,
+    String? authSystem,
     String? contentPath,
     String? minimumKontaktVersion,
     int? visibility,
@@ -78,6 +82,12 @@ class InventoryAssembler {
         ..visibility ??= visibility
         ..userListIndex ??= userListIndex;
     }
+    if (source == RegistrationSource.serviceCenter) {
+      match.hu = _clean(hu);
+      match.jdx = _clean(jdx);
+      match.upid = _clean(upid);
+      match.authSystem = _clean(authSystem);
+    }
     if (regKey != null && regKey.trim().isNotEmpty) {
       match.addRegistryKey(regKey);
     }
@@ -120,6 +130,10 @@ class InventoryAssembler {
             name: item.name,
             regKey: item.regKey,
             snpid: item.snpid,
+            hu: item.hu,
+            jdx: item.jdx,
+            upid: item.upid,
+            authSystem: item.authSystem,
             contentPath: item.contentPath,
             minimumKontaktVersion: item.minimumKontaktVersion,
             visibility: item.visibility,
@@ -153,6 +167,10 @@ class _MutableLibrary {
   String name;
   String? regKey;
   String? snpid;
+  String? hu;
+  String? jdx;
+  String? upid;
+  String? authSystem;
   String? contentPath;
   String? minimumKontaktVersion;
   int? visibility;

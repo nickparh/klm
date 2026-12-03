@@ -169,8 +169,20 @@ class NativeAccessCatalog {
         }
       }
     }
-    return null;
+    // Only accept an unambiguous punctuation/space-insensitive match.
+    final collapsed = candidates.map(_collapseIdentity).toSet();
+    final matches = _libraryProducts
+        .where(
+          (p) =>
+              collapsed.contains(_collapseIdentity(p.name)) ||
+              collapsed.contains(_collapseIdentity(p.regKey)),
+        )
+        .toList();
+    return matches.length == 1 ? matches.single : null;
   }
+
+  static String _collapseIdentity(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
   static String stripFolderReleaseTags(String raw) {
     var cleaned = raw.trim();
@@ -257,6 +269,28 @@ class NativeAccessCatalog {
           ],
         );
       }
+      final missingAuth =
+          (identityMatch.hu?.isNotEmpty ?? false) &&
+          (identityMatch.jdx?.isNotEmpty ?? false) &&
+          (library.hu != identityMatch.hu ||
+              library.jdx != identityMatch.jdx ||
+              (identityMatch.upid?.isNotEmpty == true &&
+                  library.upid != identityMatch.upid) ||
+              (identityMatch.authSystem?.isNotEmpty == true &&
+                  library.authSystem != identityMatch.authSystem));
+      if (missingAuth) {
+        library = library.copyWith(
+          issues: [
+            ...library.issues,
+            const LibraryIssue(
+              code: 'catalog_auth_incomplete',
+              message:
+                  'Registration authorization metadata does not match NativeAccess.xml. Repair the library; Kontakt may still require valid authorization.',
+              severity: IssueSeverity.error,
+            ),
+          ],
+        );
+      }
       if (library.hasServiceCenter) return library;
       return library.copyWith(
         snpid: library.snpid ?? canonicalCatalogSnpid,
@@ -338,5 +372,63 @@ Future<List<KontaktLibrary>> applyNativeAccessCatalogIfNeeded(
   if (libraries.isEmpty) return libraries;
   final catalog = await NativeAccessCatalog.load(serviceCenter, parser: parser);
   if (catalog == null) return libraries;
-  return catalog.applyTo(libraries);
+  final checked = catalog.applyTo(libraries);
+  return Future.wait(
+    checked.map((library) async {
+      final path = library.contentPath;
+      if (path == null || path.isEmpty) return library;
+      final expected = catalog.findLibraryByIdentity(
+        name: library.name,
+        regKey: library.regKey,
+      );
+      try {
+        final files = await Directory(path)
+            .list(followLinks: false)
+            .where((e) => e is File && e.path.toLowerCase().endsWith('.nicnt'))
+            .toList()
+            .timeout(const Duration(seconds: 3));
+        if (files.length != 1) return library;
+        final file = files.single as File;
+        if (await file.length() > 32 * 1024 * 1024) return library;
+        final metadata = parser
+            .parseContainerDocumentBytes(await file.readAsBytes())
+            .metadata;
+        final issues = <LibraryIssue>[];
+        if (library.snpid != null &&
+            metadata.snpid.toLowerCase() != library.snpid!.toLowerCase()) {
+          issues.add(
+            const LibraryIssue(
+              code: 'container_snpid_mismatch',
+              message:
+                  'The library container and registration use different SNPIDs.',
+              severity: IssueSeverity.error,
+            ),
+          );
+        }
+        if (expected != null &&
+            expected.hu != null &&
+            expected.jdx != null &&
+            (metadata.hu != expected.hu ||
+                metadata.jdx != expected.jdx ||
+                (expected.upid != null && metadata.upid != expected.upid) ||
+                (expected.authSystem != null &&
+                    metadata.authSystem != expected.authSystem)) &&
+            !library.issues.any((i) => i.code == 'catalog_auth_incomplete')) {
+          issues.add(
+            const LibraryIssue(
+              code: 'catalog_auth_incomplete',
+              message:
+                  'The NICNT authorization metadata does not match NativeAccess.xml.',
+              severity: IssueSeverity.error,
+            ),
+          );
+        }
+        return issues.isEmpty
+            ? library
+            : library.copyWith(issues: [...library.issues, ...issues]);
+      } catch (_) {
+        return library;
+      }
+    }),
+  );
 }

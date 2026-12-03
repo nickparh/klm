@@ -36,6 +36,7 @@ class LibraryCandidateScanner {
     'samples',
     'sounds',
     'data',
+    'snapshots',
     'resource',
     'resources',
   };
@@ -55,7 +56,6 @@ class LibraryCandidateScanner {
     'instruments',
     'multis',
     'sounds',
-    'data',
     'resource',
     'resources',
     'wav',
@@ -209,7 +209,7 @@ class LibraryCandidateScanner {
     }
     // A folder that already has .nicnt / *_info.nkx is a product root.
     // Do not search inside Reaktor or invalid metadata folders.
-    if (outcome.kind != _FolderKind.missingMetadata) return;
+    if (outcome.kind == _FolderKind.notKontakt) return;
 
     final beforeChildren = candidates.length;
     if (depth < _maxDepth) {
@@ -394,7 +394,13 @@ class LibraryCandidateScanner {
         final name = _fileName(entity.path).toLowerCase();
         if (name.startsWith('._')) continue;
         if (entity is File) {
-          if (name.endsWith('.nki') || name.endsWith('.nkm')) return true;
+          if (name.endsWith('.nki') ||
+              name.endsWith('.nkm') ||
+              name.endsWith('.nksn') ||
+              (name.endsWith('.nkx') && !name.endsWith('_info.nkx')) ||
+              (name.endsWith('.nkc') && !name.endsWith('_info.nkc'))) {
+            return true;
+          }
         } else if (entity is Directory) {
           if (_looksLikeInstrumentSubfolder(name)) {
             subdirsToInspect.add(entity);
@@ -446,7 +452,13 @@ class LibraryCandidateScanner {
         final name = _fileName(entity.path).toLowerCase();
         if (name.startsWith('._') || name.startsWith('.')) continue;
         if (entity is File) {
-          if (name.endsWith('.nki') || name.endsWith('.nkm')) return true;
+          if (name.endsWith('.nki') ||
+              name.endsWith('.nkm') ||
+              name.endsWith('.nksn') ||
+              (name.endsWith('.nkx') && !name.endsWith('_info.nkx')) ||
+              (name.endsWith('.nkc') && !name.endsWith('_info.nkc'))) {
+            return true;
+          }
         } else if (entity is Directory && depthLeft > 0) {
           children.add(entity);
         }
@@ -520,6 +532,7 @@ class LibraryCandidateScanner {
         }
         if (entity is! File) continue;
         if (name.endsWith('.nki') ||
+            name.endsWith('.nksn') ||
             name.endsWith('.nkm') ||
             name.endsWith('.ncw') ||
             name.endsWith('.wav')) {
