@@ -99,10 +99,11 @@ void main() {
       containsAll(['kontakt8_db_path_mismatch', 'kontakt8_db_state_4']),
     );
   });
-  test('missing database entry is a warning, not proof of a fault', () {
+  test('missing database entry is informational, not proof of a fault', () {
     final result = Kontakt8Database.apply([lib], []).single;
     expect(result.issues.single.code, 'kontakt8_db_no_match');
-    expect(result.health, LibraryHealth.warning);
+    expect(result.issues.single.severity, IssueSeverity.information);
+    expect(result.health, LibraryHealth.healthy);
   });
   test(
     'an extra non-target row and mixed normalization still match every library',

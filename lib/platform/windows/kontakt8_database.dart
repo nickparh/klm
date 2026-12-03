@@ -45,11 +45,15 @@ class Kontakt8Database {
               return library.copyWith(
                 issues: [
                   ...library.issues,
+                  // Proven non-authoritative: working libraries (Cinematic
+                  // Studio Series) load in Kontakt without a matching
+                  // k_content_path row. Informational, never "needs
+                  // attention"; state 4 and path mismatches stay stronger.
                   const LibraryIssue(
                     code: 'kontakt8_db_no_match',
                     message:
                         'No matching entry was found in the Kontakt 8 database; playback has not been verified.',
-                    severity: IssueSeverity.warning,
+                    severity: IssueSeverity.information,
                   ),
                 ],
               );

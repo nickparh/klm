@@ -114,7 +114,9 @@ class LibraryValidator {
                 code: 'missing_product_hints',
                 message:
                     'Falta el XML individual y la librería no está en NativeAccess.xml.',
-                severity: IssueSeverity.warning,
+                // Working libraries (e.g. HurdyGurdy) legitimately ship
+                // without either source, so this is informational only.
+                severity: IssueSeverity.information,
               ),
             );
           }
@@ -126,7 +128,9 @@ class LibraryValidator {
                 code: 'missing_service_xml',
                 message:
                     'The individual Service Center XML was not found. The library may still work.',
-                severity: IssueSeverity.warning,
+                // A catalog-only registration is a valid installation style;
+                // working libraries (e.g. Carousel) never had this XML.
+                severity: IssueSeverity.information,
               ),
             );
           }

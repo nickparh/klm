@@ -388,7 +388,7 @@ void main() {
         library.issues.map((issue) => issue.code),
         contains('missing_product_hints'),
       );
-      expect(library.health, LibraryHealth.warning);
+      expect(library.health, LibraryHealth.healthy);
     },
   );
 

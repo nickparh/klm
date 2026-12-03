@@ -73,7 +73,13 @@ void main() {
         result.issues.map((issue) => issue.code),
         contains('missing_service_xml'),
       );
-      expect(result.health, LibraryHealth.warning);
+      expect(result.health, LibraryHealth.healthy);
+      expect(
+        result.issues
+            .firstWhere((issue) => issue.code == 'missing_service_xml')
+            .severity,
+        IssueSeverity.information,
+      );
       expect(result.hasServiceCenter, isFalse);
       expect(result.hasNativeAccessCatalog, isTrue);
       expect(result.registeredForKontakt78, isTrue);
@@ -100,7 +106,13 @@ void main() {
       result.issues.map((issue) => issue.code),
       contains('missing_product_hints'),
     );
-    expect(result.health, LibraryHealth.warning);
+    expect(result.health, LibraryHealth.healthy);
+    expect(
+      result.issues
+          .firstWhere((issue) => issue.code == 'missing_product_hints')
+          .severity,
+      IssueSeverity.information,
+    );
   });
 
   test('detecta SNPID duplicado', () {
