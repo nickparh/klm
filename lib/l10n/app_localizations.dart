@@ -441,8 +441,26 @@ class AppLocalizations {
       'operation_helper_enabled_title': 'Administrator component available',
       'operation_classic_order_saved_title': 'Classic order saved',
       'operation_classic_order_error_title': 'Classic order could not be saved',
+      'createMissingXmlTitle': 'Create missing library XML',
+      'createMissingXmlConfirmation':
+          'KLM will create a missing Service Center XML from the single matching NICNT. Existing files, the database, catalog, SNPID and registry will not be modified. Close Kontakt and any DAW first. Continue?',
+      'issue_kontakt8_db_state_4':
+          'Kontakt 8 reports state 4 for this library. Its content may not be found. The database was not changed.',
+      'issue_kontakt8_db_path_mismatch':
+          'Kontakt 8 database and registration contain different paths. Check the paths before making changes.',
+      'issue_kontakt8_db_no_match':
+          'No matching entry was found in the Kontakt 8 database. Playback has not been verified.',
+      'diagnostic_kontakt8_db_missing_title': 'Kontakt 8 database not found',
+      'diagnostic_kontakt8_db_missing_message':
+          'The Kontakt 8 database was not found; its state could not be checked.',
+      'diagnostic_kontakt8_db_unavailable_title':
+          'Kontakt 8 database not checked',
+      'diagnostic_kontakt8_db_unavailable_message':
+          'The Kontakt 8 database could not be read.',
+      'issue_missing_service_xml':
+          'The individual Service Center XML was not found. The library may still work.',
       'issue_missing_product_hints':
-          'The individual library XML is missing and the library is not listed in NativeAccess.xml.',
+          'No individual library XML was found and no catalog match was established. The library may still work.',
       'issue_missing_legacy_registration':
           'The classic Kontakt registration is missing.',
       'issue_missing_installed_product': 'The Kontakt 7/8 manifest is missing.',
@@ -457,7 +475,7 @@ class AppLocalizations {
           'The content path could not be verified temporarily.',
       'issue_duplicate_snpid': 'Another library uses the same SNPID.',
       'issue_catalog_auth_incomplete':
-          'Registration or NICNT authorization data does not match NativeAccess.xml. Repair it, then check authorization in Native Access.',
+          'Authorization metadata differs from the catalog. This does not prove the library is broken.',
       'issue_container_snpid_mismatch':
           'The NICNT and registration have different SNPIDs.',
       'issue_catalog_snpid_mismatch':
@@ -800,8 +818,27 @@ class AppLocalizations {
       'operation_classic_order_saved_title': 'Orden clásico guardado',
       'operation_classic_order_error_title':
           'No se pudo guardar el orden clásico',
+      'createMissingXmlTitle': 'Crear XML de biblioteca faltante',
+      'createMissingXmlConfirmation':
+          'KLM creará el XML faltante a partir del único NICNT coincidente. No modificará archivos existentes, base de datos, catálogo, SNPID ni registro. Cierre Kontakt y su DAW. ¿Continuar?',
+      'issue_kontakt8_db_state_4':
+          'Kontakt 8 indica el estado 4; puede que no encuentre el contenido. La base de datos no se modificó.',
+      'issue_kontakt8_db_path_mismatch':
+          'Las rutas de la base de Kontakt 8 y el registro son distintas. Compruébelas antes de cambiar nada.',
+      'issue_kontakt8_db_no_match':
+          'No se encontró una entrada coincidente en la base de Kontakt 8. La reproducción no se ha verificado.',
+      'diagnostic_kontakt8_db_missing_title':
+          'No se encontró la base de Kontakt 8',
+      'diagnostic_kontakt8_db_missing_message':
+          'No se pudo comprobar el estado porque falta la base de Kontakt 8.',
+      'diagnostic_kontakt8_db_unavailable_title':
+          'Base de Kontakt 8 no comprobada',
+      'diagnostic_kontakt8_db_unavailable_message':
+          'No se pudo leer la base de Kontakt 8.',
+      'issue_missing_service_xml':
+          'No se encontró el XML individual de Service Center. La biblioteca aún puede funcionar.',
       'issue_missing_product_hints':
-          'Falta el XML individual y la librería no está en NativeAccess.xml.',
+          'No se encontró el XML individual ni se identificó una coincidencia en el catálogo. La biblioteca puede funcionar.',
       'issue_missing_legacy_registration':
           'Falta el registro clásico de Kontakt.',
       'issue_missing_installed_product': 'Falta el manifiesto de Kontakt 7/8.',
@@ -817,7 +854,7 @@ class AppLocalizations {
           'La ruta del contenido no pudo verificarse temporalmente.',
       'issue_duplicate_snpid': 'Otra librería utiliza el mismo SNPID.',
       'issue_catalog_auth_incomplete':
-          'Los datos de autorización del registro o NICNT no coinciden con NativeAccess.xml. Repáralos y comprueba la autorización en Native Access.',
+          'Los datos de autorización difieren del catálogo. Esto no demuestra que la biblioteca falle.',
       'issue_container_snpid_mismatch':
           'El SNPID de NICNT no coincide con el registro.',
       'issue_catalog_snpid_mismatch':
@@ -1072,8 +1109,27 @@ class AppLocalizations {
       'operation_classic_order_saved_title': 'Ordem clássica salva',
       'operation_classic_order_error_title':
           'Não foi possível salvar a ordem clássica',
+      'createMissingXmlTitle': 'Criar XML ausente da biblioteca',
+      'createMissingXmlConfirmation':
+          'O KLM criará o XML ausente a partir do único NICNT correspondente. Arquivos existentes, banco, catálogo, SNPID e registro não serão alterados. Feche o Kontakt e a DAW. Continuar?',
+      'issue_kontakt8_db_state_4':
+          'O Kontakt 8 indica estado 4; o conteúdo pode não ser encontrado. O banco de dados não foi alterado.',
+      'issue_kontakt8_db_path_mismatch':
+          'Os caminhos no banco do Kontakt 8 e no registro são diferentes. Confira antes de alterar.',
+      'issue_kontakt8_db_no_match':
+          'Nenhuma entrada correspondente foi encontrada no banco do Kontakt 8. A reprodução não foi verificada.',
+      'diagnostic_kontakt8_db_missing_title':
+          'Banco do Kontakt 8 não encontrado',
+      'diagnostic_kontakt8_db_missing_message':
+          'O estado não pôde ser verificado porque o banco do Kontakt 8 não foi encontrado.',
+      'diagnostic_kontakt8_db_unavailable_title':
+          'Banco do Kontakt 8 não verificado',
+      'diagnostic_kontakt8_db_unavailable_message':
+          'Não foi possível ler o banco do Kontakt 8.',
+      'issue_missing_service_xml':
+          'O XML individual do Service Center não foi encontrado. A biblioteca ainda pode funcionar.',
       'issue_missing_product_hints':
-          'Falta o XML individual e a biblioteca não está no NativeAccess.xml.',
+          'O XML individual não foi encontrado e não foi identificada correspondência no catálogo. A biblioteca ainda pode funcionar.',
       'issue_missing_legacy_registration':
           'O registro clássico do Kontakt está ausente.',
       'issue_missing_installed_product':
@@ -1090,7 +1146,7 @@ class AppLocalizations {
           'Não foi possível verificar temporariamente o caminho do conteúdo.',
       'issue_duplicate_snpid': 'Outra biblioteca usa o mesmo SNPID.',
       'issue_catalog_auth_incomplete':
-          'Os dados de autorização do registro ou NICNT não correspondem ao NativeAccess.xml. Repare e verifique a autorização no Native Access.',
+          'Os dados de autorização diferem do catálogo. Isso não prova que a biblioteca esteja com defeito.',
       'issue_container_snpid_mismatch':
           'O SNPID do NICNT não corresponde ao registro.',
       'issue_catalog_snpid_mismatch':
@@ -1287,7 +1343,18 @@ class AppLocalizations {
       'operation_helper_enabled_title': '管理员组件可用',
       'operation_classic_order_saved_title': '已保存经典顺序',
       'operation_classic_order_error_title': '无法保存经典顺序',
-      'issue_missing_product_hints': '缺少独立 XML，且 NativeAccess.xml 中未列出该音色库。',
+      'createMissingXmlTitle': '创建缺失的库 XML',
+      'createMissingXmlConfirmation':
+          'KLM 将从唯一匹配的 NICNT 创建缺失的 Service Center XML。现有文件、数据库、目录、SNPID 和注册表不会更改。请先关闭 Kontakt 和宿主。继续吗？',
+      'issue_kontakt8_db_state_4': 'Kontakt 8 显示状态 4，可能无法找到内容。数据库未更改。',
+      'issue_kontakt8_db_path_mismatch': 'Kontakt 8 数据库与注册信息中的路径不同。更改前请检查。',
+      'issue_kontakt8_db_no_match': 'Kontakt 8 数据库中未找到匹配项，尚未验证能否加载。',
+      'diagnostic_kontakt8_db_missing_title': '未找到 Kontakt 8 数据库',
+      'diagnostic_kontakt8_db_missing_message': '未找到 Kontakt 8 数据库，无法检查状态。',
+      'diagnostic_kontakt8_db_unavailable_title': '未检查 Kontakt 8 数据库',
+      'diagnostic_kontakt8_db_unavailable_message': '无法读取 Kontakt 8 数据库。',
+      'issue_missing_service_xml': '未找到单独的 Service Center XML。库仍可能正常工作。',
+      'issue_missing_product_hints': '未找到单独的库 XML，也未在目录中确认匹配项。库仍可能正常工作。',
       'issue_missing_legacy_registration': '缺少 Kontakt 经典浏览器所需的注册。',
       'issue_missing_installed_product': '缺少 Kontakt 7/8 清单。',
       'issue_hidden_in_kontakt':
@@ -1297,8 +1364,7 @@ class AppLocalizations {
       'issue_content_permission_denied': '系统不允许 KLM 验证内容路径。',
       'issue_content_unavailable': '暂时无法验证内容路径。',
       'issue_duplicate_snpid': '另一个音色库使用相同的 SNPID。',
-      'issue_catalog_auth_incomplete':
-          '注册信息或 NICNT 的授权数据与 NativeAccess.xml 不一致。请修复并在 Native Access 中检查授权。',
+      'issue_catalog_auth_incomplete': '授权数据与目录不同，这并不证明库无法工作。',
       'issue_container_snpid_mismatch': 'NICNT 与注册信息中的 SNPID 不一致。',
       'issue_catalog_snpid_mismatch':
           'SNPID“{snpid}”与 NativeAccess.xml 冲突（应为“{expected}”——Kontakt 会隐藏此音色库）。',
@@ -1514,8 +1580,25 @@ class AppLocalizations {
       'operation_classic_order_saved_title': 'Классический порядок сохранён',
       'operation_classic_order_error_title':
           'Не удалось сохранить классический порядок',
+      'createMissingXmlTitle': 'Создать отсутствующий XML',
+      'createMissingXmlConfirmation':
+          'KLM создаст отсутствующий XML Service Center из единственного подходящего NICNT. Существующие файлы, база, каталог, SNPID и реестр изменены не будут. Сначала закройте Kontakt и DAW. Продолжить?',
+      'issue_kontakt8_db_state_4':
+          'В базе Kontakt 8 указан статус 4: контент может быть недоступен. База не изменялась.',
+      'issue_kontakt8_db_path_mismatch':
+          'Путь в базе Kontakt 8 отличается от пути в регистрации. Проверьте пути перед изменениями.',
+      'issue_kontakt8_db_no_match':
+          'В базе Kontakt 8 не найдена подходящая запись. Загрузка библиотеки не проверена.',
+      'diagnostic_kontakt8_db_missing_title': 'База Kontakt 8 не найдена',
+      'diagnostic_kontakt8_db_missing_message':
+          'База Kontakt 8 не найдена, её состояние не проверено.',
+      'diagnostic_kontakt8_db_unavailable_title': 'База Kontakt 8 не проверена',
+      'diagnostic_kontakt8_db_unavailable_message':
+          'Не удалось прочитать базу Kontakt 8.',
+      'issue_missing_service_xml':
+          'Отдельный XML Service Center не найден. Библиотека при этом может работать.',
       'issue_missing_product_hints':
-          'Отдельный XML библиотеки отсутствует, и библиотека не указана в NativeAccess.xml.',
+          'Отдельный XML не найден, сопоставить библиотеку с каталогом не удалось. Она всё равно может работать.',
       'issue_missing_legacy_registration':
           'Отсутствует классическая регистрация Kontakt.',
       'issue_missing_installed_product': 'Отсутствует манифест Kontakt 7/8.',
@@ -1529,7 +1612,7 @@ class AppLocalizations {
           'Не удалось временно проверить путь к контенту.',
       'issue_duplicate_snpid': 'Этот же SNPID используется другой библиотекой.',
       'issue_catalog_auth_incomplete':
-          'Данные авторизации в регистрации или NICNT не совпадают с NativeAccess.xml. Исправьте библиотеку и проверьте авторизацию в Native Access.',
+          'Данные авторизации отличаются от каталога. Это не доказывает, что библиотека не работает.',
       'issue_container_snpid_mismatch':
           'SNPID в NICNT не совпадает с регистрацией.',
       'issue_catalog_snpid_mismatch':

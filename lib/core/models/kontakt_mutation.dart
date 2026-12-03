@@ -1,6 +1,6 @@
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 
-enum KontaktMutationType { upsert, relocate, remove }
+enum KontaktMutationType { upsert, relocate, remove, createMissingXml }
 
 enum PrivilegedHelperStatus {
   unsupported,

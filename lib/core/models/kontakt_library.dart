@@ -146,7 +146,6 @@ class KontaktLibrary {
     'catalog_snpid_collision',
     'duplicate_snpid',
     'missing_snpid',
-    'catalog_auth_incomplete',
     'container_snpid_mismatch',
   };
 

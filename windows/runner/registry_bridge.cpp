@@ -726,6 +726,75 @@ std::optional<flutter::EncodableList> ReadRegistryInventory(
   return records;
 }
 
+// Kontakt 8 database is read-only: never checkpoint, alter, or delete rows.
+// The SQLite runtime is supplied by Windows, so no third-party DLL is needed.
+std::optional<flutter::EncodableMap> ReadKontakt8Database(std::string* error) {
+  wchar_t env[32768] = {};
+  const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", env, 32768);
+  if (n == 0 || n >= 32768) { *error = "LOCALAPPDATA is unavailable"; return std::nullopt; }
+  const std::wstring path = std::wstring(env) + L"\\Native Instruments\\Kontakt 8\\komplete.db3";
+  if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+    flutter::EncodableMap result;
+    result[flutter::EncodableValue("status")] = flutter::EncodableValue("missing");
+    return result;
+  }
+  HMODULE dll = LoadLibraryExW(L"winsqlite3.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!dll) { *error = "Windows SQLite library is unavailable"; return std::nullopt; }
+  struct sqlite3;
+  struct sqlite3_stmt;
+  using Open = int (*)(const char*, sqlite3**, int, const char*);
+  using Close = int (*)(sqlite3*);
+  using Prepare = int (*)(sqlite3*, const char*, int, sqlite3_stmt**, const char**);
+  using Step = int (*)(sqlite3_stmt*);
+  using Finalize = int (*)(sqlite3_stmt*);
+  using Text = const unsigned char* (*)(sqlite3_stmt*, int);
+  using Integer = long long (*)(sqlite3_stmt*, int);
+  using Type = int (*)(sqlite3_stmt*, int);
+  auto open = reinterpret_cast<Open>(GetProcAddress(dll, "sqlite3_open_v2"));
+  auto close = reinterpret_cast<Close>(GetProcAddress(dll, "sqlite3_close"));
+  auto prepare = reinterpret_cast<Prepare>(GetProcAddress(dll, "sqlite3_prepare_v2"));
+  auto step = reinterpret_cast<Step>(GetProcAddress(dll, "sqlite3_step"));
+  auto finalize = reinterpret_cast<Finalize>(GetProcAddress(dll, "sqlite3_finalize"));
+  auto text = reinterpret_cast<Text>(GetProcAddress(dll, "sqlite3_column_text"));
+  auto integer = reinterpret_cast<Integer>(GetProcAddress(dll, "sqlite3_column_int64"));
+  auto type = reinterpret_cast<Type>(GetProcAddress(dll, "sqlite3_column_type"));
+  if (!open || !close || !prepare || !step || !finalize || !text || !integer || !type) {
+    FreeLibrary(dll); *error = "Windows SQLite API is incomplete"; return std::nullopt;
+  }
+  sqlite3* db = nullptr;
+  const std::string utf8_path = Utf8FromUtf16(path.c_str());
+  const int opened = open(utf8_path.c_str(), &db, 0x00000001, nullptr); // SQLITE_OPEN_READONLY
+  if (opened != 0) {
+    if (db) close(db);
+    FreeLibrary(dll); *error = "The Kontakt 8 database could not be opened read-only"; return std::nullopt;
+  }
+  sqlite3_stmt* stmt = nullptr;
+  const char* sql = "SELECT path, alias, state, product_id, upid, content_type FROM k_content_path";
+  if (prepare(db, sql, -1, &stmt, nullptr) != 0) {
+    close(db); FreeLibrary(dll); *error = "The Kontakt 8 database schema is unsupported or unavailable"; return std::nullopt;
+  }
+  flutter::EncodableList rows;
+  int rc = 0;
+  while ((rc = step(stmt)) == 100 && rows.size() < 50000) { // SQLITE_ROW
+    flutter::EncodableMap row;
+    for (const auto& item : {std::pair<int, const char*>{0,"path"}, {1,"alias"}, {3,"productId"}, {4,"upid"}}) {
+      const auto* value = text(stmt, item.first);
+      if (value) row[flutter::EncodableValue(item.second)] = flutter::EncodableValue(std::string(reinterpret_cast<const char*>(value)));
+    }
+    if (type(stmt, 2) != 5) row[flutter::EncodableValue("state")] = flutter::EncodableValue(static_cast<int64_t>(integer(stmt, 2)));
+    if (type(stmt, 5) != 5) row[flutter::EncodableValue("contentType")] = flutter::EncodableValue(static_cast<int64_t>(integer(stmt, 5)));
+    rows.emplace_back(std::move(row));
+  }
+  finalize(stmt);
+  close(db);
+  FreeLibrary(dll);
+  if (rc != 101) { *error = "The Kontakt 8 database could not be read completely"; return std::nullopt; }
+  flutter::EncodableMap result;
+  result[flutter::EncodableValue("status")] = flutter::EncodableValue("ok");
+  result[flutter::EncodableValue("rows")] = flutter::EncodableValue(std::move(rows));
+  return result;
+}
+
 }  // namespace
 
 RegistryBridge::RegistryBridge(flutter::BinaryMessenger* messenger)
@@ -745,6 +814,13 @@ RegistryBridge::~RegistryBridge() {
 void RegistryBridge::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "readKontakt8Database") {
+    std::string error;
+    const auto data = ReadKontakt8Database(&error);
+    if (!data) { result->Error("kontakt8_db_unavailable", error); return; }
+    result->Success(flutter::EncodableValue(*data));
+    return;
+  }
   if (call.method_name() == "isKontaktRunning") {
     result->Success(flutter::EncodableValue(IsKontaktRunning()));
     return;

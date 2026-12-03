@@ -69,8 +69,11 @@ void main() {
 
       final result = validator.validate([library]).single;
 
-      expect(result.issues, isEmpty);
-      expect(result.health, LibraryHealth.healthy);
+      expect(
+        result.issues.map((issue) => issue.code),
+        contains('missing_service_xml'),
+      );
+      expect(result.health, LibraryHealth.warning);
       expect(result.hasServiceCenter, isFalse);
       expect(result.hasNativeAccessCatalog, isTrue);
       expect(result.registeredForKontakt78, isTrue);

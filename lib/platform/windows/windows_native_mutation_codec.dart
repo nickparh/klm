@@ -29,6 +29,7 @@ class WindowsNativeMutationCodec {
         'upsert' => 1,
         'relocate' => 2,
         'remove' => 3,
+        'createMissingXml' => 4,
         _ => throw const FormatException('Unknown native mutation operation.'),
       };
       _writeUint32(output, operationCode);

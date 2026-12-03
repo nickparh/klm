@@ -639,6 +639,27 @@ class _LibraryActionController {
     }
   }
 
+  Future<void> createMissingXml(
+    BuildContext context,
+    KontaktLibrary library,
+  ) async {
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(context.l10n.tr('createMissingXmlTitle')),
+            content: Text(context.l10n.tr('createMissingXmlConfirmation')),
+            actions: _confirmationActions(context),
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+    await runMutation(
+      context,
+      () => controller.createMissingServiceXml(library),
+    );
+  }
+
   Future<void> repairLibrary(
     BuildContext context,
     KontaktLibrary library,
@@ -1769,6 +1790,12 @@ class _InventoryViewState extends State<_InventoryView> {
       onAlignSnpid: () =>
           actions.alignSnpids(context, <KontaktLibrary>[library]),
       onRepair: () => actions.repairLibrary(context, library),
+      onCreateXml:
+          !library.hasServiceCenter &&
+              library.contentPath != null &&
+              controller.platform.capabilities.platformName == 'Windows'
+          ? () => actions.createMissingXml(context, library)
+          : null,
       onRelocate: () => actions.relocateLibrary(context, library),
       onRemove: () => actions.removeLibrary(context, library),
     );
@@ -1900,6 +1927,7 @@ class _SelectedLibraryDragRow extends StatelessWidget {
           onDiagnose: () {},
           onAlignSnpid: () {},
           onRepair: () {},
+          onCreateXml: null,
           onRelocate: () {},
           onRemove: () {},
         ),
@@ -2259,6 +2287,7 @@ class _LibraryCard extends StatelessWidget {
     required this.onDiagnose,
     required this.onAlignSnpid,
     required this.onRepair,
+    this.onCreateXml,
     required this.onRelocate,
     required this.onRemove,
     required this.selected,
@@ -2271,6 +2300,7 @@ class _LibraryCard extends StatelessWidget {
   final VoidCallback onDiagnose;
   final VoidCallback onAlignSnpid;
   final VoidCallback onRepair;
+  final VoidCallback? onCreateXml;
   final VoidCallback onRelocate;
   final VoidCallback onRemove;
   final bool selected;
@@ -2364,11 +2394,22 @@ class _LibraryCard extends StatelessWidget {
               if (value == 'reveal') onReveal();
               if (value == 'diagnose') onDiagnose();
               if (value == 'alignSnpid') onAlignSnpid();
+              if (value == 'createMissingXml') onCreateXml?.call();
               if (value == 'repair') onRepair();
               if (value == 'relocate') onRelocate();
               if (value == 'remove') onRemove();
             },
             itemBuilder: (_) => [
+              if (onCreateXml != null)
+                PopupMenuItem(
+                  value: 'createMissingXml',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.note_add_outlined),
+                    title: Text(context.l10n.tr('createMissingXmlTitle')),
+                  ),
+                ),
               if (library.canAlignSnpid)
                 PopupMenuItem(
                   value: 'alignSnpid',
@@ -2769,12 +2810,27 @@ class _DiagnosticActionsMenu extends StatelessWidget {
         if (value == 'alignSnpid') {
           actions.alignSnpids(context, <KontaktLibrary>[library]);
         }
+        if (value == 'createMissingXml') {
+          actions.createMissingXml(context, library);
+        }
         if (value == 'reveal') actions.revealLibrary(context, library);
         if (value == 'repair') actions.repairLibrary(context, library);
         if (value == 'relocate') actions.relocateLibrary(context, library);
         if (value == 'remove') actions.removeLibrary(context, library);
       },
       itemBuilder: (_) => [
+        if (!library.hasServiceCenter &&
+            library.contentPath != null &&
+            actions.controller.platform.capabilities.platformName == 'Windows')
+          PopupMenuItem(
+            value: 'createMissingXml',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.note_add_outlined),
+              title: Text(context.l10n.tr('createMissingXmlTitle')),
+            ),
+          ),
         if (library.canAlignSnpid)
           PopupMenuItem(
             value: 'alignSnpid',

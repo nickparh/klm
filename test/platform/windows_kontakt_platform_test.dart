@@ -270,6 +270,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readKontakt8Database') return null;
         expect(call.method, 'readInventory');
         return <Map<String, Object?>>[
           <String, Object?>{

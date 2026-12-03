@@ -685,6 +685,18 @@ class LibraryInventoryController extends ChangeNotifier {
     });
   }
 
+  Future<void> createMissingServiceXml(KontaktLibrary library) async {
+    await _runMutation(() async {
+      await _ensureHelperEnabled();
+      final creator = platform;
+      if (creator is! KontaktXmlCreator) {
+        throw UnsupportedError('XML creation is not supported on this platform.');
+      }
+      await (creator as KontaktXmlCreator).createMissingServiceXml(library);
+      _log('library_repaired', library.name);
+    });
+  }
+
   Future<void> relocateLibrary(
     KontaktLibrary library,
     String contentPath,

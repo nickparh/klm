@@ -17,9 +17,10 @@ import 'package:kontakt_library_manager/features/mutations/library_candidate_sca
 import 'package:kontakt_library_manager/platform/inventory_assembler.dart';
 import 'package:kontakt_library_manager/platform/kontakt_platform.dart';
 import 'package:kontakt_library_manager/platform/windows/windows_native_mutation_codec.dart';
+import 'package:kontakt_library_manager/platform/windows/kontakt8_database.dart';
 import 'package:kontakt_library_manager/platform/windows/windows_portable_settings.dart';
 
-class WindowsKontaktPlatform implements KontaktPlatform {
+class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
   static const _registryChannel = MethodChannel(
     'com.juanayala.kontaktLibraryManager/windows_registry',
   );
@@ -89,6 +90,7 @@ class WindowsKontaktPlatform implements KontaktPlatform {
     final knownIdentities = <String>{};
     final excludedIdentities = <String>{};
     final registryResult = _readRegistryRecords();
+    final databaseResult = _readKontakt8Database();
     final programFiles =
         Platform.environment['PROGRAMFILES'] ?? r'C:\Program Files';
     final publicDirectory =
@@ -141,14 +143,20 @@ class WindowsKontaktPlatform implements KontaktPlatform {
       excludedIdentities,
     );
 
+    final database = await databaseResult;
+    if (database.diagnostic != null) diagnostics.add(database.diagnostic!);
     final validationStopwatch = Stopwatch()..start();
+    var prevalidated = await applyNativeAccessCatalogIfNeeded(
+      assembler.build(),
+      serviceCenter,
+      parser: _parser,
+    );
+    if (database.rows != null) {
+      prevalidated = Kontakt8Database.apply(prevalidated, database.rows!);
+    }
     final libraries =
         await _validator.validateAsync(
-            await applyNativeAccessCatalogIfNeeded(
-              assembler.build(),
-              serviceCenter,
-              parser: _parser,
-            ),
+            prevalidated,
             pathProbe: _probeContentPath,
           )
           ..sort(
@@ -486,6 +494,56 @@ class WindowsKontaktPlatform implements KontaktPlatform {
         ),
       );
       return const <FileSystemEntity>[];
+    }
+  }
+
+  Future<({List<Map<String, Object?>>? rows, InventoryDiagnostic? diagnostic})>
+  _readKontakt8Database() async {
+    try {
+      final raw = await _registryChannel.invokeMethod<Object?>(
+        'readKontakt8Database',
+      );
+      if (raw is! Map) return (rows: null, diagnostic: null);
+      if (raw['status'] == 'missing') {
+        return (
+          rows: null,
+          diagnostic: const InventoryDiagnostic(
+            code: 'kontakt8_db_missing',
+            title: 'Kontakt 8 database not found',
+            message:
+                'The Kontakt 8 database was not found; its state could not be checked.',
+            severity: IssueSeverity.warning,
+          ),
+        );
+      }
+      if (raw['status'] != 'ok' || raw['rows'] is! List) {
+        return (
+          rows: null,
+          diagnostic: const InventoryDiagnostic(
+            code: 'kontakt8_db_unavailable',
+            title: 'Kontakt 8 database not checked',
+            message: 'The Kontakt 8 database could not be checked.',
+            severity: IssueSeverity.warning,
+          ),
+        );
+      }
+      return (
+        rows: _decodeRegistryRecords(raw['rows'] as List<Object?>),
+        diagnostic: null,
+      );
+    } on MissingPluginException {
+      return (rows: null, diagnostic: null);
+    } catch (e) {
+      return (
+        rows: null,
+        diagnostic: InventoryDiagnostic(
+          code: 'kontakt8_db_unavailable',
+          title: 'Kontakt 8 database not checked',
+          message: 'The Kontakt 8 database could not be checked.',
+          severity: IssueSeverity.warning,
+          detail: e.toString(),
+        ),
+      );
     }
   }
 
@@ -1120,6 +1178,53 @@ class WindowsKontaktPlatform implements KontaktPlatform {
               regKeys[index < regKeys.length ? index : regKeys.length - 1],
         },
     ];
+  }
+
+  @override
+  Future<void> createMissingServiceXml(KontaktLibrary library) async {
+    if (_portableMode || library.hasServiceCenter) {
+      throw const FormatException(
+        'An individual Service Center XML already exists or this mode is unsupported.',
+      );
+    }
+    final path = library.contentPath?.trim();
+    if (path == null || path.isEmpty) {
+      throw const FormatException('The library content path is missing.');
+    }
+    final files = await Directory(path)
+        .list(followLinks: false)
+        .where((e) => e is File && e.path.toLowerCase().endsWith('.nicnt'))
+        .toList();
+    if (files.length != 1) {
+      throw const FormatException(
+        'Exactly one readable NICNT is required to create XML.',
+      );
+    }
+    final file = files.single as File;
+    if (await file.length() > 32 * 1024 * 1024) {
+      throw const FormatException('The NICNT is too large.');
+    }
+    final document = _parser.parseDocumentBytes(await file.readAsBytes());
+    final metadata = document.metadata;
+    final regKey = library.regKey ?? library.name;
+    if (!metadata.isKontaktContainerMetadata ||
+        metadata.regKey.toLowerCase() != regKey.toLowerCase() ||
+        library.snpid == null ||
+        metadata.snpid.toLowerCase() != library.snpid!.toLowerCase()) {
+      throw const FormatException(
+        'The NICNT identity or SNPID does not match the current registration; no XML was created.',
+      );
+    }
+    await _ensureKontaktClosed();
+    await _executeMutation({
+      'version': 1,
+      'operation': 'createMissingXml',
+      'name': metadata.name,
+      'regKey': metadata.regKey,
+      'snpid': metadata.snpid,
+      'contentPath': path,
+      'productHintsXml': document.xml,
+    });
   }
 
   @override

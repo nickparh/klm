@@ -29,8 +29,8 @@ void main() {
         },
       ),
     ]).single;
-    expect(lib.health, LibraryHealth.error);
-    expect(lib.canAlignSnpid, isTrue);
+    expect(lib.health, LibraryHealth.warning);
+    expect(lib.canAlignSnpid, isFalse);
     expect(lib.issues.map((i) => i.code), contains('catalog_auth_incomplete'));
   });
   test('alignment writes all catalog authorization fields, not only SNPID', () {
@@ -55,6 +55,40 @@ void main() {
       ['vendor-hu', 'vendor-jdx', 'vendor-upid', 'RAS3'],
     );
     expect(aligned.productHintsXml, contains('<ProductSpecific>'));
+  });
+  test(
+    'missing Service Center XML is not misreported as catalog authorization mismatch',
+    () {
+      final withoutXml = const KontaktLibrary(
+        id: 'sultan',
+        name: 'Sultan Drums',
+        snpid: 'P65',
+        contentPath: 'x',
+        sources: {RegistrationSource.windowsRegistry},
+      );
+      final result = catalog.applyTo([withoutXml]).single;
+      expect(
+        result.issues.map((issue) => issue.code),
+        isNot(contains('catalog_auth_incomplete')),
+      );
+    },
+  );
+  test('relaxed HurdyGurdy catalog match never rewrites the working SNPID', () {
+    final otherCatalog = NativeAccessCatalog.parse(
+      '<ProductHints><Product><Name>Hurdy Gurdy</Name><RegKey>Hurdy Gurdy</RegKey><SNPID>P54</SNPID><Type>Content</Type></Product></ProductHints>',
+    );
+    final result = otherCatalog.applyTo([
+      const KontaktLibrary(
+        id: 'hurdy',
+        name: 'HurdyGurdy',
+        snpid: '555',
+        contentPath: 'x',
+        sources: {RegistrationSource.windowsRegistry},
+      ),
+    ]).single;
+    expect(result.snpid, '555');
+    expect(result.hasNativeAccessCatalog, isTrue);
+    expect(result.canAlignSnpid, isFalse);
   });
   test('NI container headers and table of contents use vendor offsets', () {
     final bytes = NicntContainer.buildMonolith(

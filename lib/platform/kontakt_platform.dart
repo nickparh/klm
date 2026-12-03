@@ -102,3 +102,7 @@ abstract class KontaktPlatform {
     return results;
   }
 }
+
+abstract interface class KontaktXmlCreator {
+  Future<void> createMissingServiceXml(KontaktLibrary library);
+}

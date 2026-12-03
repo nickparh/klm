@@ -118,6 +118,18 @@ class LibraryValidator {
               ),
             );
           }
+          if (!library.hasServiceCenter &&
+              library.hasNativeAccessCatalog &&
+              !hasPortableRegistration) {
+            issues.add(
+              const LibraryIssue(
+                code: 'missing_service_xml',
+                message:
+                    'The individual Service Center XML was not found. The library may still work.',
+                severity: IssueSeverity.warning,
+              ),
+            );
+          }
           if (!library.hasLegacyRegistration && !hasPortableRegistration) {
             issues.add(
               const LibraryIssue(

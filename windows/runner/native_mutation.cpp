@@ -425,7 +425,7 @@ class BinaryReader {
   size_t offset_ = 0;
 };
 
-enum class MutationType : std::uint32_t { kUpsert = 1, kRelocate = 2, kRemove = 3 };
+enum class MutationType : std::uint32_t { kUpsert = 1, kRelocate = 2, kRemove = 3, kCreateMissingXml = 4 };
 
 struct MutationOperation {
   MutationType type = MutationType::kRemove;
@@ -482,7 +482,7 @@ bool DecodeRequest(const std::vector<std::uint8_t>& bytes,
     MutationOperation operation;
     if (!reader.ReadUint32(&raw_type) ||
         !reader.ReadInt32(&operation.visibility) || raw_type < 1 ||
-        raw_type > 3) {
+        raw_type > 4) {
       return false;
     }
     operation.type = static_cast<MutationType>(raw_type);
@@ -735,7 +735,7 @@ bool ValidateOperations(MutationRequest* request, std::wstring* error) {
       return false;
     }
 
-    if (operation.type == MutationType::kUpsert) {
+    if (operation.type == MutationType::kUpsert || operation.type == MutationType::kCreateMissingXml) {
       if (!operation.snpid.has_value() ||
           !NormalizeContentDirectory(&operation.content_path) ||
           !operation.product_hints_xml.has_value() ||
@@ -1175,7 +1175,23 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
     const std::wstring json_path =
         JoinPath(products_directory, operation.name + L".json");
 
-    if (operation.type == MutationType::kUpsert) {
+    if (operation.type == MutationType::kCreateMissingXml) {
+      const auto xml_utf8 = Utf8FromUtf16(*operation.product_hints_xml);
+      if (!xml_utf8) { SetOperationError(error, L"Invalid XML encoding.", operation); return std::nullopt; }
+      // Refuse both conventional names, including alternate Service Center directories.
+      std::vector<std::wstring> dirs{service_directory};
+      dirs.insert(dirs.end(), extra_service_directories.begin(), extra_service_directories.end());
+      for (const auto& dir : dirs) {
+        for (const auto& stem : {operation.name, operation.reg_key}) {
+          const std::wstring existing = JoinPath(dir, stem + L".xml");
+          if (GetFileAttributesW(existing.c_str()) != INVALID_FILE_ATTRIBUTES || GetLastError() != ERROR_FILE_NOT_FOUND) {
+            SetOperationError(error, L"An XML already exists or the Service Center cannot be checked; no file was changed.", operation);
+            return std::nullopt;
+          }
+        }
+      }
+      plan.file_changes.push_back(FileChange{JoinPath(service_directory, operation.reg_key + L".xml"), *xml_utf8});
+    } else if (operation.type == MutationType::kUpsert) {
       const auto xml_utf8 = Utf8FromUtf16(*operation.product_hints_xml);
       if (!xml_utf8.has_value()) {
         SetOperationError(error, L"The ProductHints XML encoding is invalid.",
@@ -1255,7 +1271,7 @@ std::optional<std::vector<MutationPlan>> BuildPlans(
       }
       file_targets.emplace(identity, removes);
     }
-    for (const REGSAM view :
+    if (operation.type != MutationType::kCreateMissingXml) for (const REGSAM view :
          plan.has_registry32
              ? std::vector<REGSAM>{KEY_WOW64_64KEY, KEY_WOW64_32KEY}
              : std::vector<REGSAM>{KEY_WOW64_64KEY}) {
@@ -1749,6 +1765,8 @@ const char* OperationName(MutationType operation) {
       return "relocate";
     case MutationType::kRemove:
       return "remove";
+    case MutationType::kCreateMissingXml:
+      return "createMissingXml";
   }
   return "remove";
 }
@@ -1765,6 +1783,34 @@ bool ApplyPlans(const std::vector<MutationPlan>& plans,
     MutationResult result;
     result.operation = plan.operation.type;
     result.library_name = plan.operation.name;
+    if (plan.operation.type == MutationType::kCreateMissingXml) {
+      const auto& change = plan.file_changes.front();
+      if (PathHasReparsePoint(ParentPath(change.path)) || !EnsureDirectory(ParentPath(change.path))) {
+        SetOperationError(error, L"The Service Center directory is unavailable.", plan.operation);
+        success = false; break;
+      }
+      bool created = false;
+      bool written = false;
+      {
+        ScopedHandle file(::CreateFileW(change.path.c_str(), GENERIC_WRITE, 0, nullptr,
+            CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_WRITE_THROUGH, nullptr));
+        created = static_cast<bool>(file);
+        if (created) {
+          const std::vector<std::uint8_t> bytes(change.contents->begin(), change.contents->end());
+          written = WriteBytes(file.get(), bytes);
+        }
+      }
+      if (!created || !written) {
+        if (created) ::DeleteFileW(change.path.c_str());
+        SetOperationError(error, L"XML could not be created without overwriting an existing file.", plan.operation);
+        success = false; break;
+      }
+      FileBackup backup; backup.path = change.path; backup.existed = false;
+      file_backups.push_back(std::move(backup));
+      result.changed_paths.push_back(change.path);
+      results->push_back(std::move(result));
+      continue;
+    }
     for (const FileChange& change : plan.file_changes) {
       const std::wstring identity = Lower(FullPath(change.path));
       if (applied_files.insert(identity).second) {

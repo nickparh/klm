@@ -244,6 +244,16 @@ class NativeAccessCatalog {
     );
     final actualSnpid = library.snpid?.trim();
     final hasActualSnpid = actualSnpid != null && actualSnpid.isNotEmpty;
+    // Name-only relaxed matches are advisory. Never replace an existing ID or
+    // catalog authorization based solely on a punctuation-insensitive name.
+    if (identityMatch == null && !library.hasServiceCenter) {
+      final approximate = findLibraryByFolderHint(library.name);
+      if (approximate != null) {
+        return library.copyWith(
+          sources: {...library.sources, RegistrationSource.nativeAccessCatalog},
+        );
+      }
+    }
 
     if (identityMatch != null) {
       final canonicalCatalogSnpid = primarySnpidCode(identityMatch.snpid);
@@ -270,6 +280,7 @@ class NativeAccessCatalog {
         );
       }
       final missingAuth =
+          library.hasServiceCenter &&
           (identityMatch.hu?.isNotEmpty ?? false) &&
           (identityMatch.jdx?.isNotEmpty ?? false) &&
           (library.hu != identityMatch.hu ||
@@ -286,7 +297,7 @@ class NativeAccessCatalog {
               code: 'catalog_auth_incomplete',
               message:
                   'Registration authorization metadata does not match NativeAccess.xml. Repair the library; Kontakt may still require valid authorization.',
-              severity: IssueSeverity.error,
+              severity: IssueSeverity.warning,
             ),
           ],
         );
@@ -419,7 +430,7 @@ Future<List<KontaktLibrary>> applyNativeAccessCatalogIfNeeded(
               code: 'catalog_auth_incomplete',
               message:
                   'The NICNT authorization metadata does not match NativeAccess.xml.',
-              severity: IssueSeverity.error,
+              severity: IssueSeverity.warning,
             ),
           );
         }
