@@ -1,3 +1,2 @@
-- Diagnostics now record which Kontakt 8 database file was read (path, size, modification time, WAL/SHM state) and list every row when matching fails.
-- New Windows action "Rebuild NICNT trailer" repairs containers that Kontakt refuses to load: automatic backup, metadata and authorization fields untouched.
-- NICNT metadata patching never leaves stale bytes in padded containers.
+- NICNT trailer detection refined: consistent alternative layouts (Carousel, HurdyGurdy) are no longer flagged; only containers that Kontakt rejects raise the warning.
+- The "Rebuild NICNT trailer" action refuses containers whose trailer holds real resource data, so working libraries can never be damaged.
