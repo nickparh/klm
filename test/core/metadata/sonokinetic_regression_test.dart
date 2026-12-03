@@ -202,14 +202,13 @@ void main() {
     }
 
     Uint8List degradedTrailerContainer() {
-      // Sultan-style container: MTD2 and TOC markers shifted away from the
-      // canonical offsets with no real payload behind them.
-      final original = NicntContainer.buildMonolith(productHintsXml: xml);
+      // Sultan-style container: header, metadata, trailing soundinfos, plus
+      // shifted MTD/TOC markers with no real TOC entries behind them —
+      // exactly the fingerprint observed in the broken real-world files.
+      final base = headerOnlyContainer();
       final mtd = ascii.encode(NicntContainer.mtdMagic);
       final toc = ascii.encode(NicntContainer.tocMagic);
-      final out = Uint8List.fromList(original);
-      // Erase the canonical trailer block and re-plant the markers off-grid.
-      out.setRange(0x7d100, 0x7d100 + 640, Uint8List(640));
+      final out = Uint8List.fromList(base);
       out.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
       out.setRange(0x7d16c, 0x7d16c + toc.length, toc);
       out.setRange(0x7d669, 0x7d669 + toc.length, toc);
@@ -299,6 +298,37 @@ void main() {
       // inspection contract.
       final inspectionDetail = inspection.detail;
       expect(inspectionDetail, contains('canonical layout'));
+    });
+
+    test('watermark debris is never mistaken for a real payload', () {
+      expect(
+        NicntContainer.trailerLooksLikeRealPayload(degradedTrailerContainer()),
+        isFalse,
+      );
+      expect(
+        NicntContainer.trailerLooksLikeRealPayload(headerOnlyContainer()),
+        isFalse,
+      );
+    });
+
+    test('trailers with binary resources or named entries are refused', () {
+      // Real TOC entries carry filename-like UTF-16 names; the rebuild must
+      // refuse so resource data can never be zeroed.
+      final canonical = NicntContainer.buildMonolith(
+        productHintsXml: xml,
+        wallpaperPngBytes: Uint8List.fromList(
+          List.generate(2048, (i) => (i * 31) % 251),
+        ),
+      );
+      expect(
+        NicntContainer.trailerLooksLikeRealPayload(canonical),
+        isTrue,
+      );
+
+      // A binary signature inside the analyzed region also blocks a rebuild.
+      final withPng = Uint8List.fromList(headerOnlyContainer());
+      withPng.setRange(0x400, 0x404, [0x89, 0x50, 0x4e, 0x47]);
+      expect(NicntContainer.trailerLooksLikeRealPayload(withPng), isTrue);
     });
   });
   test(

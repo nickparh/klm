@@ -418,6 +418,70 @@ class NicntContainer {
     }
   }
 
+  /// True when the region between the metadata and the trailing payload XML
+  /// carries real resources rather than watermark debris: binary signatures
+  /// (PNG/JPEG/RIFF), oversized or abundant nonzero clusters, or TOC entries
+  /// with filename-like UTF-16 names. Rebuilding such a trailer would destroy
+  /// resource data, so the rebuild action refuses these containers.
+  static bool trailerLooksLikeRealPayload(Uint8List data) {
+    final xmlEnd = productHintsEnd(data);
+    if (xmlEnd < 0) return false;
+    final soundStart = _indexOfBytes(data, ascii.encode('<?xml'), xmlEnd);
+    final zeroEnd = soundStart < 0 ? data.length : soundStart;
+    const signatures = <List<int>>[
+      [0x89, 0x50, 0x4e, 0x47], // PNG
+      [0xff, 0xd8, 0xff], // JPEG
+      [0x52, 0x49, 0x46, 0x46], // RIFF
+    ];
+    for (final signature in signatures) {
+      if (_indexOfBytes(data, signature, xmlEnd, maxStart: zeroEnd) >= 0) {
+        return true;
+      }
+    }
+    var total = 0;
+    var run = 0;
+    var longest = 0;
+    for (var i = xmlEnd; i < zeroEnd; i++) {
+      if (data[i] != 0) {
+        total++;
+        run++;
+        if (run > longest) longest = run;
+      } else {
+        run = 0;
+      }
+    }
+    if (longest > 512 || total > 8192) return true;
+    // TOC records name real resources as UTF-16 strings whose last
+    // dot-segment is a short alphanumeric extension. Watermark debris never
+    // matches (e.g. `.\TRACER\` has a path separator after the dot).
+    return _tailHasFilenameEntry(data, xmlEnd, zeroEnd);
+  }
+
+  static bool _tailHasFilenameEntry(Uint8List data, int start, int end) {
+    final pattern = RegExp(r'\.[A-Za-z0-9]');
+    for (var i = start; i + 1 < end; i++) {
+      // Candidate UTF-16LE run: every other byte zero, printable wide chars.
+      if (data[i + 1] != 0) continue;
+      final units = <int>[];
+      var pos = i;
+      while (pos + 1 < end &&
+          data[pos + 1] == 0 &&
+          data[pos] >= 0x20 &&
+          data[pos] < 0x7f &&
+          units.length < 64) {
+        units.add(data[pos]);
+        pos += 2;
+      }
+      if (units.length >= 6) {
+        final text = String.fromCharCodes(units);
+        if (pattern.hasMatch(text)) return true;
+        // Skip past this run to avoid quadratic rescans.
+        i = pos - 2;
+      }
+    }
+    return false;
+  }
+
   static void _zeroRange(Uint8List target, int start, int end) {
     final last = end < target.length ? end : target.length;
     for (var i = start < 0 ? 0 : start; i < last; i++) {

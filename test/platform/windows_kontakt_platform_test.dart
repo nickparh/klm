@@ -260,13 +260,20 @@ void main() {
           '<RegKey>Sultan Drums</RegKey><SNPID>P65</SNPID>'
           '<Type>Content</Type></Product></ProductHints>';
       final full = NicntContainer.buildMonolith(productHintsXml: hintsXml);
-      // Sultan-style degradation: shift the MTD2/TOC markers off-grid.
-      final degraded = Uint8List.fromList(full);
+      // Sultan-style degradation: start from a header-only container (no TOC
+      // entries, like the real broken files) and plant shifted markers.
+      final soundinfos = utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\r\n'
+        '<soundinfos version="110">\r\n  <all/>\r\n</soundinfos>\r\n',
+      );
+      final degraded = Uint8List(0x7d876 + soundinfos.length);
+      degraded.setRange(0, 0x7d100, full);
+      degraded.setRange(0x7d876, 0x7d876 + soundinfos.length, soundinfos);
       final mtd = ascii.encode(NicntContainer.mtdMagic);
       final toc = ascii.encode(NicntContainer.tocMagic);
-      degraded.setRange(0x7d100, 0x7d100 + 640, Uint8List(640));
       degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
       degraded.setRange(0x7d16c, 0x7d16c + toc.length, toc);
+      degraded.setRange(0x7d669, 0x7d669 + toc.length, toc);
       final nicntFile = File('${content.path}/Sultan Drums .nicnt');
       await nicntFile.writeAsBytes(degraded, flush: true);
       final originalBytes = await nicntFile.readAsBytes();
@@ -324,6 +331,67 @@ void main() {
   );
 
   test(
+    'rebuild refuses containers whose trailer holds real resources',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp('klm-nicnt-payload-');
+      addTearDown(() => root.delete(recursive: true));
+      final content = await Directory('${root.path}/Payload Lib').create();
+      const hintsXml =
+          '<ProductHints><Product><Name>Payload Lib</Name>'
+          '<RegKey>Payload Lib</RegKey><SNPID>P01</SNPID>'
+          '<Type>Content</Type></Product></ProductHints>';
+      // A real container with a wallpaper payload and a named TOC entry.
+      final full = NicntContainer.buildMonolith(
+        productHintsXml: hintsXml,
+        wallpaperPngBytes: Uint8List.fromList(
+          List.generate(4096, (i) => (i * 17) % 253),
+        ),
+      );
+      // Degrade only the marker placement so the container looks anomalous.
+      final degraded = Uint8List.fromList(full);
+      final mtd = ascii.encode(NicntContainer.mtdMagic);
+      degraded.setRange(0x7d100, 0x7d100 + 640, Uint8List(640));
+      degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
+      final nicntFile = File('${content.path}/Payload Lib .nicnt');
+      await nicntFile.writeAsBytes(degraded, flush: true);
+
+      final platform = WindowsKontaktPlatform();
+      final before = await nicntFile.readAsBytes();
+      await expectLater(
+        platform.rebuildNicntTrailer(
+          KontaktLibrary(
+            id: 'payload',
+            name: 'Payload Lib',
+            regKey: 'Payload Lib',
+            snpid: 'P01',
+            contentPath: content.path,
+            sources: const {RegistrationSource.windowsRegistry},
+          ),
+        ),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('real resource data'),
+          ),
+        ),
+      );
+      // The file was not touched.
+      expect(await nicntFile.readAsBytes(), before);
+      expect(
+        File('${content.path}/Payload Lib .nicnt.klm-backup').existsSync(),
+        isFalse,
+      );
+    },
+  );
+
+  test(
     'NICNT trailer rebuild refuses to run while Kontakt is open',
     () async {
       const channel = MethodChannel(
@@ -342,7 +410,13 @@ void main() {
           '<RegKey>Sultan Drums</RegKey><SNPID>P65</SNPID>'
           '<Type>Content</Type></Product></ProductHints>';
       final full = NicntContainer.buildMonolith(productHintsXml: hintsXml);
-      final degraded = Uint8List.fromList(full);
+      final soundinfos = utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\r\n'
+        '<soundinfos version="110">\r\n  <all/>\r\n</soundinfos>\r\n',
+      );
+      final degraded = Uint8List(0x7d876 + soundinfos.length);
+      degraded.setRange(0, 0x7d100, full);
+      degraded.setRange(0x7d876, 0x7d876 + soundinfos.length, soundinfos);
       final mtd = ascii.encode(NicntContainer.mtdMagic);
       degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
       await File(

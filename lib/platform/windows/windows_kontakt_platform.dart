@@ -614,6 +614,11 @@ class WindowsKontaktPlatform
         'The NICNT trailer is already consistent; nothing was changed.',
       );
     }
+    if (NicntContainer.trailerLooksLikeRealPayload(original)) {
+      throw const FormatException(
+        'The NICNT trailer holds real resource data; rebuilding could destroy it. Nothing was changed.',
+      );
+    }
     final xmlEnd = NicntContainer.productHintsEnd(original);
     if (xmlEnd < 0) {
       throw const FormatException(
