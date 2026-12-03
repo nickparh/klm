@@ -104,6 +104,89 @@ void main() {
     expect(result.issues.single.code, 'kontakt8_db_no_match');
     expect(result.health, LibraryHealth.warning);
   });
+  test(
+    'an extra non-target row and mixed normalization still match every library',
+    () {
+      // Mirrors the reported diagnostic: eight rows total, seven targets,
+      // the eighth belonging to an unrelated product.
+      final rows = <Map<String, Object?>>[
+        {
+          'alias': 'Carousel',
+          'path': r'g:\Lib_OK!\SONOKINETIC\Sonokinetic Carousel\',
+          'state': 1,
+          'productId': 'v70',
+        },
+        {
+          'alias': 'HurdyGurdy',
+          'path': 'G:/Lib_OK!/SONOKINETIC/Sonokinetic.Hurdy.Gurdy.KONTAKT',
+          'state': 1,
+          'productId': 'SSS',
+        },
+        {
+          'alias': 'Sleigh Bells',
+          'path': r'G:\Lib_OK!\SONOKINETIC\Sleighbells',
+          'state': 1,
+          'productId': 'P62',
+        },
+        {
+          'alias': 'Sultan Drums',
+          'path': r'G:\LIB_OK!\sonokinetic\SONOKINETIC Sultan Drums KONTAKT',
+          'state': 1,
+          'productId': 'P65',
+        },
+        {
+          'alias': 'Sultan Strings',
+          'path':
+              r'G:\Lib_OK!\SONOKINETIC\Sonokinetic - Sultan Strings KONTAKT ONLY',
+          'state': 1,
+          'productId': 'P66',
+        },
+        {
+          'alias': 'Toccata',
+          'path': r'G:\Lib_OK!\SONOKINETIC\Toccata',
+          'state': 1,
+          'productId': 'P68',
+        },
+        {
+          'alias': 'Vivace',
+          'path': r'G:\Lib_OK!\SONOKINETIC\Sonokinetic Vivace 1.2',
+          'state': 1,
+          'productId': '979',
+        },
+        {
+          'alias': 'Unrelated Product',
+          'path': r'C:\Users\Music\Documents\NI\Unrelated Product',
+          'state': 1,
+          'productId': 'X01',
+        },
+      ];
+      final libraries = <KontaktLibrary>[
+        for (final row in rows.take(7))
+          KontaktLibrary(
+            id: row['alias'] as String,
+            name: row['alias'] as String,
+            snpid: (row['productId'] as String).toUpperCase(),
+            contentPath: (row['path'] as String)
+                .replaceAll('/', r'\')
+                .toLowerCase(),
+            sources: const {RegistrationSource.windowsRegistry},
+          ),
+      ];
+      final result = Kontakt8Database.apply(libraries, rows);
+      expect(result.length, 7);
+      expect(result.expand((r) => r.issues), isEmpty);
+    },
+  );
+  test('rows without a path or product id never crash matching', () {
+    final rows = <Map<String, Object?>>[
+      {'alias': 'Broken Row', 'state': 1},
+      {'path': r'G:\Lib\Sultan', 'state': 1},
+      {'productId': 'P65', 'state': 1},
+    ];
+    final result = Kontakt8Database.apply([lib], rows);
+    // The second row matches by path; the other rows are simply skipped.
+    expect(result.single.issues, isEmpty);
+  });
   test('ambiguous database matches do not fabricate a diagnosis', () {
     final result = Kontakt8Database.apply(
       [lib],
@@ -141,6 +224,23 @@ void main() {
         'regKey': 'Sultan',
       });
       expect(request[20], 4);
+    },
+  );
+  test(
+    'Windows database bridge never writes SQL and reports file provenance',
+    () {
+      final bridge = File(
+        'windows/runner/registry_bridge.cpp',
+      ).readAsStringSync();
+      expect(bridge, isNot(contains('sqlite3_exec')));
+      expect(bridge, isNot(contains('INSERT INTO')));
+      expect(bridge, isNot(contains('UPDATE ')));
+      expect(bridge, isNot(contains('DELETE FROM')));
+      expect(bridge, contains('"databasePath"'));
+      expect(bridge, contains('"databaseSize"'));
+      expect(bridge, contains('"databaseModified"'));
+      expect(bridge, contains('"walFilePresent"'));
+      expect(bridge, contains('"shmFilePresent"'));
     },
   );
 }

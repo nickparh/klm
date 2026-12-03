@@ -92,7 +92,17 @@ void main() {
           ];
         }
         if (call.method == 'readKontakt8Database') {
-          return {'status': 'ok', 'rows': <Object>[]};
+          return {
+            'status': 'ok',
+            'rows': <Object>[],
+            'databasePath':
+                r'C:\Users\Music\AppData\Local\Native Instruments'
+                r'\Kontakt 8\komplete.db3',
+            'databaseSize': 1234567,
+            'databaseModified': 1764765600,
+            'walFilePresent': true,
+            'shmFilePresent': false,
+          };
         }
         return null;
       });
@@ -104,6 +114,123 @@ void main() {
         snapshot.diagnostics.map((d) => d.code),
         contains('kontakt8_db_unmatched_all'),
       );
+      final detail = snapshot.diagnostics
+          .firstWhere((d) => d.code == 'kontakt8_db_unmatched_all')
+          .detail;
+      expect(detail, contains('komplete.db3'));
+      expect(detail, contains('1234567 bytes'));
+      expect(detail, contains('wal: present'));
+      expect(detail, contains('Rows: 0'));
+      expect(
+        snapshot.libraries.single.issues.map((i) => i.code),
+        isNot(contains('kontakt8_db_no_match')),
+      );
+    },
+  );
+
+  test(
+    'database rows record provenance so a wrong-file read becomes visible',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp('klm-db-provenance-');
+      addTearDown(() => root.delete(recursive: true));
+      final service = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/Sultan').create();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readInventory') {
+          return [
+            {
+              'name': 'Sultan Drums',
+              'regKey': 'Sultan Drums',
+              'snpid': 'P65',
+              'contentPath': content.path,
+            },
+          ];
+        }
+        if (call.method == 'readKontakt8Database') {
+          return {
+            'status': 'ok',
+            'rows': [
+              {
+                'path': r'G:\Lib_OK!\OLD\Wrong Place',
+                'alias': 'Sultan Drums',
+                'state': 1,
+                'productId': '175',
+              },
+            ],
+            'databasePath':
+                r'C:\Users\Music\AppData\Local\Native Instruments'
+                r'\Kontakt 8\komplete.db3',
+            'databaseSize': 42,
+            'walFilePresent': false,
+          };
+        }
+        return null;
+      });
+      final snapshot = await WindowsKontaktPlatform(
+        serviceCenterPath: service.path,
+        installedProductsPath: installed.path,
+      ).scanLibraries();
+      final detail = snapshot.diagnostics
+          .firstWhere((d) => d.code == 'kontakt8_db_unmatched_all')
+          .detail;
+      // The stale row and its file origin must be visible in diagnostics so
+      // the divergence between two reads can be explained.
+      expect(detail, contains(r'G:\Lib_OK!\OLD\Wrong Place [175]'));
+      expect(detail, contains('without path: 0'));
+      expect(detail, contains('wal: absent'));
+    },
+  );
+
+  test(
+    'an unexpected database payload is reported instead of silently ignored',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp(
+        'klm-db-bad-payload-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final service = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/Sultan').create();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readInventory') {
+          return [
+            {
+              'name': 'Sultan Drums',
+              'regKey': 'Sultan Drums',
+              'snpid': 'P65',
+              'contentPath': content.path,
+            },
+          ];
+        }
+        if (call.method == 'readKontakt8Database') {
+          return 'not-a-map';
+        }
+        return null;
+      });
+      final snapshot = await WindowsKontaktPlatform(
+        serviceCenterPath: service.path,
+        installedProductsPath: installed.path,
+      ).scanLibraries();
+      expect(
+        snapshot.diagnostics.map((d) => d.code),
+        contains('kontakt8_db_unavailable'),
+      );
+      final unavailable = snapshot.diagnostics
+          .firstWhere((d) => d.code == 'kontakt8_db_unavailable');
+      expect(unavailable.detail, contains('Unexpected database payload'));
       expect(
         snapshot.libraries.single.issues.map((i) => i.code),
         isNot(contains('kontakt8_db_no_match')),

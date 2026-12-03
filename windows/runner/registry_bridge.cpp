@@ -792,6 +792,32 @@ std::optional<flutter::EncodableMap> ReadKontakt8Database(std::string* error) {
   flutter::EncodableMap result;
   result[flutter::EncodableValue("status")] = flutter::EncodableValue("ok");
   result[flutter::EncodableValue("rows")] = flutter::EncodableValue(std::move(rows));
+  // Provenance of this read-only snapshot lets diagnostics prove which file
+  // was inspected, and whether a write-ahead log holds not-yet-checkpointed
+  // rows that another tool might see differently.
+  result[flutter::EncodableValue("databasePath")] =
+      flutter::EncodableValue(utf8_path);
+  WIN32_FILE_ATTRIBUTE_DATA attributes;
+  if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &attributes)) {
+    ULARGE_INTEGER file_size;
+    file_size.LowPart = attributes.nFileSizeLow;
+    file_size.HighPart = attributes.nFileSizeHigh;
+    result[flutter::EncodableValue("databaseSize")] =
+        flutter::EncodableValue(static_cast<int64_t>(file_size.QuadPart));
+    const int64_t last_write_100ns =
+        (static_cast<int64_t>(attributes.ftLastWriteTime.dwHighDateTime) << 32) |
+        attributes.ftLastWriteTime.dwLowDateTime;
+    result[flutter::EncodableValue("databaseModified")] =
+        flutter::EncodableValue(last_write_100ns / 10000000 - 11644473600LL);
+  }
+  const auto sidecar_exists = [&path](const wchar_t* suffix) {
+    return GetFileAttributesW((path + suffix).c_str()) !=
+           INVALID_FILE_ATTRIBUTES;
+  };
+  result[flutter::EncodableValue("walFilePresent")] =
+      flutter::EncodableValue(sidecar_exists(L"-wal"));
+  result[flutter::EncodableValue("shmFilePresent")] =
+      flutter::EncodableValue(sidecar_exists(L"-shm"));
   return result;
 }
 

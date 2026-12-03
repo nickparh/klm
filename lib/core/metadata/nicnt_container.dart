@@ -208,6 +208,9 @@ class NicntContainer {
         final out = Uint8List(originalBytes.length);
         out.setRange(0, xmlStart, originalBytes);
         out.setRange(xmlStart, xmlStart + newXmlBytes.length, newXmlBytes);
+        // Keep the file length and zero the space vacated by the shorter XML
+        // so stale bytes of the previous metadata never remain in the slot.
+        _zeroRange(out, xmlStart + newXmlBytes.length, xmlEnd + zeroPadCount);
         return out;
       }
       final out = Uint8List(xmlStart + newXmlBytes.length);
@@ -221,6 +224,7 @@ class NicntContainer {
       final out = Uint8List(originalBytes.length);
       out.setRange(0, xmlStart, originalBytes);
       out.setRange(xmlStart, xmlStart + newXmlBytes.length, newXmlBytes);
+      _zeroRange(out, xmlStart + newXmlBytes.length, xmlEnd + zeroPadCount);
       out.setRange(
         xmlStart + availableSlot,
         originalBytes.length,
@@ -268,6 +272,7 @@ class NicntContainer {
       if (!await nicntFile.exists()) return;
       try {
         final original = await nicntFile.readAsBytes();
+        final wasContainer = validateContainerBytes(original);
         final patched = patchProductHintsXml(
           original,
           candidate.productHintsXml,
@@ -276,6 +281,11 @@ class NicntContainer {
         if (patched == null) {
           throw const FormatException(
             'The NICNT has insufficient space for the complete updated metadata; the file was not changed.',
+          );
+        }
+        if (wasContainer && !validateContainerBytes(patched)) {
+          throw const FormatException(
+            'The patched NICNT no longer contains a readable ProductHints extent; the file was not changed.',
           );
         }
         await _writeAtomicIgnoreReadOnly(nicntFile, patched);
@@ -326,6 +336,13 @@ class NicntContainer {
         // Best-effort cleanup.
       }
       rethrow;
+    }
+  }
+
+  static void _zeroRange(Uint8List target, int start, int end) {
+    final last = end < target.length ? end : target.length;
+    for (var i = start < 0 ? 0 : start; i < last; i++) {
+      target[i] = 0;
     }
   }
 

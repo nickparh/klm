@@ -179,8 +179,9 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
             severity: IssueSeverity.warning,
             detail:
                 'LOCALAPPDATA: ${Platform.environment['LOCALAPPDATA'] ?? '—'}. '
-                'Database rows: ${database.rows!.length}; registrations: $comparable. '
-                'Sample DB rows: ${database.rows!.take(3).map((row) => '${row['path'] ?? '—'} [${row['productId'] ?? '—'}]').join('; ')}',
+                'Registrations: $comparable. '
+                '${_describeDatabaseRows(database.rows!)} '
+                '${_describeDatabaseProvenance(database.provenance)}',
           ),
         );
       } else {
@@ -530,13 +531,36 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
     }
   }
 
-  Future<({List<Map<String, Object?>>? rows, InventoryDiagnostic? diagnostic})>
+  Future<
+    ({
+      List<Map<String, Object?>>? rows,
+      InventoryDiagnostic? diagnostic,
+      Map<String, Object?>? provenance,
+    })
+  >
   _readKontakt8Database() async {
     try {
       final raw = await _registryChannel.invokeMethod<Object?>(
         'readKontakt8Database',
       );
-      if (raw is! Map) return (rows: null, diagnostic: null);
+      if (raw == null) {
+        // No payload means the method is not implemented on this platform;
+        // that stays silent like MissingPluginException does.
+        return (rows: null, diagnostic: null, provenance: null);
+      }
+      if (raw is! Map) {
+        return (
+          rows: null,
+          diagnostic: InventoryDiagnostic(
+            code: 'kontakt8_db_unavailable',
+            title: 'Kontakt 8 database not checked',
+            message: 'The Kontakt 8 database could not be checked.',
+            severity: IssueSeverity.warning,
+            detail: 'Unexpected database payload: ${raw.runtimeType}',
+          ),
+          provenance: null,
+        );
+      }
       if (raw['status'] == 'missing') {
         return (
           rows: null,
@@ -547,6 +571,7 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
                 'The Kontakt 8 database was not found; its state could not be checked.',
             severity: IssueSeverity.warning,
           ),
+          provenance: null,
         );
       }
       if (raw['status'] != 'ok' || raw['rows'] is! List) {
@@ -558,14 +583,16 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
             message: 'The Kontakt 8 database could not be checked.',
             severity: IssueSeverity.warning,
           ),
+          provenance: null,
         );
       }
       return (
         rows: _decodeRegistryRecords(raw['rows'] as List<Object?>),
         diagnostic: null,
+        provenance: _decodeDatabaseProvenance(raw),
       );
     } on MissingPluginException {
-      return (rows: null, diagnostic: null);
+      return (rows: null, diagnostic: null, provenance: null);
     } catch (e) {
       return (
         rows: null,
@@ -576,8 +603,57 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
           severity: IssueSeverity.warning,
           detail: e.toString(),
         ),
+        provenance: null,
       );
     }
+  }
+
+  /// Every payload field besides `status` and `rows` describes the file this
+  /// read-only snapshot came from (path, size, modification time, WAL/SHM
+  /// sidecars). Empty output means the native side supplied no provenance.
+  Map<String, Object?>? _decodeDatabaseProvenance(Map raw) {
+    const reserved = {'status', 'rows'};
+    final provenance = <String, Object?>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      if (key is String && !reserved.contains(key)) {
+        provenance[key] = entry.value;
+      }
+    }
+    return provenance.isEmpty ? null : provenance;
+  }
+
+  String _describeDatabaseProvenance(Map<String, Object?>? provenance) {
+    if (provenance == null) {
+      return 'DB file provenance was not provided by the native bridge.';
+    }
+    final path = provenance['databasePath'];
+    final size = provenance['databaseSize'];
+    final modified = provenance['databaseModified'];
+    final modifiedText = modified is int && modified > 0
+        ? DateTime.fromMillisecondsSinceEpoch(
+            modified * 1000,
+          ).toUtc().toIso8601String()
+        : 'unknown';
+    final wal = provenance['walFilePresent'] == true ? 'present' : 'absent';
+    final shm = provenance['shmFilePresent'] == true ? 'present' : 'absent';
+    return 'DB file: ${path ?? 'unknown'} '
+        '(${size is int ? '$size bytes' : 'size unknown'}, '
+        'modified $modifiedText, wal: $wal, shm: $shm).';
+  }
+
+  String _describeDatabaseRows(List<Map<String, Object?>> rows) {
+    final withoutPath = rows
+        .where(
+          (row) => row['path'] is! String || (row['path'] as String).isEmpty,
+        )
+        .length;
+    final sample = rows
+        .take(12)
+        .map((row) => '${row['path'] ?? '<no path>'} [${row['productId'] ?? '—'}]')
+        .join('; ');
+    return 'Rows: ${rows.length} (without path: $withoutPath). '
+        'Sample DB rows: $sample.';
   }
 
   Future<_RegistryReadResult> _readRegistryRecords() async {

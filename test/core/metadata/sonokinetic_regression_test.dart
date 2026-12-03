@@ -110,6 +110,83 @@ void main() {
     expect(NicntContainer.validateContainerBytes(broken), isFalse);
   });
   test(
+    'patching a shorter ProductHints into a padded container leaves no stale bytes',
+    () {
+      const declaration =
+          '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n';
+      final longXml = '$declaration${xml.replaceFirst(
+        '<SNPID>P65</SNPID>',
+        '<SNPID>P65</SNPID><Visibility>1</Visibility>'
+            '<ProductSpecific><Relevance><Application>Kontakt</Application>'
+            '</Relevance></ProductSpecific>',
+      )}';
+      final original = NicntContainer.buildMonolith(productHintsXml: longXml);
+      expect(NicntContainer.validateContainerBytes(original), isTrue);
+
+      final updatedXml = '$declaration$xml';
+      final patched = NicntContainer.patchProductHintsXml(
+        original,
+        updatedXml,
+        newSnpid: 'P65',
+      );
+      expect(patched, isNotNull);
+      final out = patched!;
+      // Container length and trailer offsets must stay identical.
+      expect(out.length, original.length);
+      expect(utf8.decode(out.sublist(0x7d100, 0x7d110)), contains('NI FC MTD'));
+      expect(utf8.decode(out.sublist(0x7d220, 0x7d230)), contains('NI FC TOC'));
+      expect(NicntContainer.validateContainerBytes(out), isTrue);
+
+      // The space vacated by the shorter XML must be zeroed, never hold
+      // stale metadata of the previous registration.
+      final newXmlEnd = 0x100 + utf8.encode(updatedXml).length;
+      for (var i = newXmlEnd; i < 0x7d100; i++) {
+        if (out[i] != 0) {
+          fail(
+            'Stale byte 0x${out[i].toRadixString(16)} found at offset 0x${i.toRadixString(16)}',
+          );
+        }
+      }
+      expect(utf8.decode(out.sublist(0x100, newXmlEnd)), contains('<SNPID>P65'));
+    },
+  );
+  test(
+    'a declared XML extent larger than the actual metadata survives patching',
+    () {
+      const declaration =
+          '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n';
+      // The real-world Sultan files declare 474,880 XML bytes while the
+      // metadata itself is tiny; patching must never shrink or move that
+      // declared extent.
+      final original = NicntContainer.buildMonolith(
+        productHintsXml: '$declaration$xml',
+      );
+      final view = ByteData.sublistView(original);
+      view.setUint32(0x90, 474880, Endian.little);
+      view.setUint32(0x94, 474880, Endian.little);
+
+      final updatedXml =
+          '$declaration${xml.replaceFirst('<SNPID>P65</SNPID>', '<SNPID>175</SNPID>')}';
+      final patched = NicntContainer.patchProductHintsXml(
+        original,
+        updatedXml,
+        newSnpid: '175',
+      );
+      expect(patched, isNotNull);
+      final patchedView = ByteData.sublistView(patched!);
+      expect(patched.length, original.length);
+      expect(patchedView.getUint32(0x90, Endian.little), 474880);
+      expect(patchedView.getUint32(0x94, Endian.little), 474880);
+      expect(NicntContainer.validateContainerBytes(patched), isTrue);
+      final xmlText = utf8.decode(
+        patched.sublist(0x100, patched.lengthInBytes),
+        allowMalformed: true,
+      );
+      expect(xmlText, contains('<SNPID>175</SNPID>'));
+      expect(xmlText, isNot(contains('P65')));
+    },
+  );
+  test(
     'space collapsed folder and snapshot libraries can be discovered',
     () async {
       final matchCatalog = NativeAccessCatalog.parse(
