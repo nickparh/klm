@@ -3,19 +3,21 @@
   <channel>
     <title>Kontakt Library Manager - Windows</title>
     <item>
-      <title>0.3.4</title>
-      <pubDate>Thu, 03 Dec 2026 13:09:22 GMT</pubDate>
-      <sparkle:version>27</sparkle:version>
-      <sparkle:shortVersionString>0.3.4</sparkle:shortVersionString>
+      <title>0.3.5</title>
+      <pubDate>Thu, 03 Dec 2026 16:44:26 GMT</pubDate>
+      <sparkle:version>28</sparkle:version>
+      <sparkle:shortVersionString>0.3.5</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>10.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[- Fixed Show in Folder on Windows so it opens the library folder, including paths that contain spaces.]]></description>
+      <description sparkle:format="plain-text"><![CDATA[- Diagnostics now record which Kontakt 8 database file was read (path, size, modification time, WAL/SHM state) and list every row when matching fails.
+- New Windows action "Rebuild NICNT trailer" repairs containers that Kontakt refuses to load: automatic backup, metadata and authorization fields untouched.
+- NICNT metadata patching never leaves stale bytes in padded containers.]]></description>
       <enclosure
-        url="https://github.com/cloinse/klm/releases/download/v0.3.4/klm-windows-v0.3.4.exe"
-        length="14131539"
+        url="https://github.com/cloinse/klm/releases/download/v0.3.5/klm-windows-v0.3.5.exe"
+        length="14142968"
         type="application/octet-stream"
         sparkle:os="windows-x64"
         sparkle:installerArguments="/SILENT /SP- /NOICONS /NORESTART"
-        sparkle:edSignature="/oWkYWvUUKGxYqluqvmufmH/2tpi6GLcaLddS1VkEe2pv0DHC/Gt4+8Meo3WZ3MD3xNxjMCwHWsMuycY7N6BDQ=="
+        sparkle:edSignature="m49pnh71sWJWExlalvL6p6R0oazurot6K4KREq+KZ+YPMwD6jwWupXSpQXFdCsOaJSuwXLE9A5meKd6ZS6p/Dw=="
       />
     </item>
   </channel>
