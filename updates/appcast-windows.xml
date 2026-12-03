@@ -3,21 +3,20 @@
   <channel>
     <title>Kontakt Library Manager - Windows</title>
     <item>
-      <title>0.3.5</title>
-      <pubDate>Thu, 03 Dec 2026 16:44:26 GMT</pubDate>
-      <sparkle:version>28</sparkle:version>
-      <sparkle:shortVersionString>0.3.5</sparkle:shortVersionString>
+      <title>0.3.6</title>
+      <pubDate>Thu, 03 Dec 2026 20:31:32 GMT</pubDate>
+      <sparkle:version>29</sparkle:version>
+      <sparkle:shortVersionString>0.3.6</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>10.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[- Diagnostics now record which Kontakt 8 database file was read (path, size, modification time, WAL/SHM state) and list every row when matching fails.
-- New Windows action "Rebuild NICNT trailer" repairs containers that Kontakt refuses to load: automatic backup, metadata and authorization fields untouched.
-- NICNT metadata patching never leaves stale bytes in padded containers.]]></description>
+      <description sparkle:format="plain-text"><![CDATA[- NICNT trailer detection refined: consistent alternative layouts (Carousel, HurdyGurdy) are no longer flagged; only containers that Kontakt rejects raise the warning.
+- The "Rebuild NICNT trailer" action refuses containers whose trailer holds real resource data, so working libraries can never be damaged.]]></description>
       <enclosure
-        url="https://github.com/cloinse/klm/releases/download/v0.3.5/klm-windows-v0.3.5.exe"
-        length="14142968"
+        url="https://github.com/cloinse/klm/releases/download/v0.3.6/klm-windows-v0.3.6.exe"
+        length="14145240"
         type="application/octet-stream"
         sparkle:os="windows-x64"
         sparkle:installerArguments="/SILENT /SP- /NOICONS /NORESTART"
-        sparkle:edSignature="m49pnh71sWJWExlalvL6p6R0oazurot6K4KREq+KZ+YPMwD6jwWupXSpQXFdCsOaJSuwXLE9A5meKd6ZS6p/Dw=="
+        sparkle:edSignature="na/eZALHgMpUSegpdGIlpz3fupiv00/HILnmfRMV8HeWKybji7w0fFm19uoVE3Baq9/Qw+xrOWh5izLIh5PECA=="
       />
     </item>
   </channel>
