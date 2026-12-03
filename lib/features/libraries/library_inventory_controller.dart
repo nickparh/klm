@@ -697,6 +697,19 @@ class LibraryInventoryController extends ChangeNotifier {
     });
   }
 
+  Future<void> rebuildNicntTrailer(KontaktLibrary library) async {
+    await _runMutation(() async {
+      final rebuilder = platform;
+      if (rebuilder is! KontaktNicntRebuilder) {
+        throw UnsupportedError(
+          'NICNT trailer rebuilding is not supported on this platform.',
+        );
+      }
+      await (rebuilder as KontaktNicntRebuilder).rebuildNicntTrailer(library);
+      _log('library_repaired', library.name);
+    });
+  }
+
   Future<void> relocateLibrary(
     KontaktLibrary library,
     String contentPath,

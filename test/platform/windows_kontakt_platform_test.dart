@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kontakt_library_manager/core/metadata/nicnt_container.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/platform/windows/windows_kontakt_platform.dart';
 
@@ -234,6 +235,147 @@ void main() {
       expect(
         snapshot.libraries.single.issues.map((i) => i.code),
         isNot(contains('kontakt8_db_no_match')),
+      );
+    },
+  );
+
+  test(
+    'a degraded NICNT trailer is flagged and rebuild sanitizes it with a backup',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp('klm-nicnt-rebuild-');
+      addTearDown(() => root.delete(recursive: true));
+      final service = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/Sultan Drums').create();
+
+      const hintsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n'
+          '<ProductHints><Product><Name>Sultan Drums</Name>'
+          '<RegKey>Sultan Drums</RegKey><SNPID>P65</SNPID>'
+          '<Type>Content</Type></Product></ProductHints>';
+      final full = NicntContainer.buildMonolith(productHintsXml: hintsXml);
+      // Sultan-style degradation: shift the MTD2/TOC markers off-grid.
+      final degraded = Uint8List.fromList(full);
+      final mtd = ascii.encode(NicntContainer.mtdMagic);
+      final toc = ascii.encode(NicntContainer.tocMagic);
+      degraded.setRange(0x7d100, 0x7d100 + 640, Uint8List(640));
+      degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
+      degraded.setRange(0x7d16c, 0x7d16c + toc.length, toc);
+      final nicntFile = File('${content.path}/Sultan Drums .nicnt');
+      await nicntFile.writeAsBytes(degraded, flush: true);
+      final originalBytes = await nicntFile.readAsBytes();
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readInventory') {
+          return [
+            {
+              'name': 'Sultan Drums',
+              'regKey': 'Sultan Drums',
+              'snpid': 'P65',
+              'contentPath': content.path,
+            },
+          ];
+        }
+        return null;
+      });
+
+      final platform = WindowsKontaktPlatform(
+        serviceCenterPath: service.path,
+        installedProductsPath: installed.path,
+      );
+      final snapshot = await platform.scanLibraries();
+      expect(
+        snapshot.libraries.single.issues.map((issue) => issue.code),
+        contains('nicnt_trailer_anomaly'),
+      );
+
+      await platform.rebuildNicntTrailer(snapshot.libraries.single);
+
+      final sanitized = await nicntFile.readAsBytes();
+      expect(sanitized.length, originalBytes.length);
+      final inspection = NicntContainer.inspectTrailer(sanitized);
+      expect(inspection.anomalous, isFalse);
+      expect(inspection.markerOffsets, isEmpty);
+      expect(NicntContainer.validateContainerBytes(sanitized), isTrue);
+      // The metadata region stays byte-identical.
+      final xmlEnd = NicntContainer.productHintsEnd(originalBytes);
+      for (var i = 0; i < xmlEnd; i++) {
+        if (sanitized[i] != originalBytes[i]) {
+          fail('metadata byte 0x${i.toRadixString(16)} was modified');
+        }
+      }
+      // An automatic backup holds the original container.
+      final backup = File('${content.path}/Sultan Drums .nicnt.klm-backup');
+      expect(backup.existsSync(), isTrue);
+      expect(backup.readAsBytesSync(), originalBytes);
+
+      // A consistent container is refused so healthy libraries stay intact.
+      await expectLater(
+        platform.rebuildNicntTrailer(snapshot.libraries.single),
+        throwsA(isA<FormatException>()),
+      );
+    },
+  );
+
+  test(
+    'NICNT trailer rebuild refuses to run while Kontakt is open',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp('klm-nicnt-lock-');
+      addTearDown(() => root.delete(recursive: true));
+      final service = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/Sultan Drums').create();
+      const hintsXml =
+          '<ProductHints><Product><Name>Sultan Drums</Name>'
+          '<RegKey>Sultan Drums</RegKey><SNPID>P65</SNPID>'
+          '<Type>Content</Type></Product></ProductHints>';
+      final full = NicntContainer.buildMonolith(productHintsXml: hintsXml);
+      final degraded = Uint8List.fromList(full);
+      final mtd = ascii.encode(NicntContainer.mtdMagic);
+      degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
+      await File(
+        '${content.path}/Sultan Drums .nicnt',
+      ).writeAsBytes(degraded, flush: true);
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'isKontaktRunning') return true;
+        return <Map<String, Object?>>[];
+      });
+
+      final platform = WindowsKontaktPlatform(
+        serviceCenterPath: service.path,
+        installedProductsPath: installed.path,
+      );
+      await expectLater(
+        platform.rebuildNicntTrailer(
+          KontaktLibrary(
+            id: 'sultan',
+            name: 'Sultan Drums',
+            regKey: 'Sultan Drums',
+            snpid: 'P65',
+            contentPath: content.path,
+            sources: const {RegistrationSource.windowsRegistry},
+          ),
+        ),
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'kontakt_running',
+          ),
+        ),
       );
     },
   );

@@ -154,6 +154,85 @@ class NicntContainer {
         0;
   }
 
+  /// Byte offset just past the closing `</ProductHints>` tag, or -1 when the
+  /// container has no readable metadata extent.
+  static int productHintsEnd(Uint8List data) {
+    final close = _indexOfBytes(data, ascii.encode('</ProductHints>'), 0);
+    return close < 0 ? -1 : close + '</ProductHints>'.length;
+  }
+
+  /// Structural inspection of the binary trailer that follows the metadata
+  /// region. Healthy containers either carry no trailer at all or place the
+  /// second `NI FC MTD` and the first `NI FC TOC` exactly at the canonical
+  /// offsets for the declared XML extent (declared + 0x100 and + 0x220).
+  /// Anything else — shifted markers, TOC entries without payloads, or
+  /// generator leftovers — is reported as anomalous, because Kontakt has been
+  /// observed refusing to load such containers.
+  static NicntTrailerInspection inspectTrailer(Uint8List data) {
+    const notContainer = NicntTrailerInspection(
+      isContainer: false,
+      anomalous: false,
+      markerOffsets: <int>[],
+      expectedMtd2Offset: 0,
+      expectedToc1Offset: 0,
+    );
+    if (data.length < xmlOffset || !_startsWithMagic(data)) return notContainer;
+    final declared = ByteData.sublistView(
+      data,
+    ).getUint32(0x90, Endian.little);
+    final expectedMtd2 = declared + 0x100;
+    final expectedToc1 = declared + 0x220;
+    final mtd = ascii.encode(mtdMagic);
+    final toc = ascii.encode(tocMagic);
+    final markers = <int>[];
+    var search = xmlOffset;
+    while (search <= data.length) {
+      final mtdAt = _indexOfBytes(data, mtd, search);
+      final tocAt = _indexOfBytes(data, toc, search);
+      if (mtdAt < 0 && tocAt < 0) break;
+      if (tocAt < 0 || (mtdAt >= 0 && mtdAt < tocAt)) {
+        markers.add(mtdAt);
+        search = mtdAt + mtd.length;
+      } else {
+        markers.add(tocAt);
+        search = tocAt + toc.length;
+      }
+    }
+    final canonicalStart =
+        markers.length >= 2 &&
+        markers[0] == expectedMtd2 &&
+        _bytesMatch(data, markers[0], mtd) &&
+        markers[1] == expectedToc1 &&
+        _bytesMatch(data, markers[1], toc);
+    final anomalous = markers.isNotEmpty && !canonicalStart;
+    return NicntTrailerInspection(
+      isContainer: true,
+      anomalous: anomalous,
+      markerOffsets: markers,
+      expectedMtd2Offset: expectedMtd2,
+      expectedToc1Offset: expectedToc1,
+    );
+  }
+
+  /// Zeros every byte between the ProductHints metadata and the first trailing
+  /// payload XML (typically `.db.cache` soundinfos), keeping the file length,
+  /// header, and metadata byte-identical. Intended only for containers whose
+  /// trailer was flagged anomalous by [inspectTrailer]; canonical trailers are
+  /// preserved untouched. Throws when the metadata extent is unreadable.
+  static Uint8List sanitizeTrailer(Uint8List data) {
+    final xmlEnd = productHintsEnd(data);
+    if (xmlEnd < 0) {
+      throw const FormatException(
+        'The NICNT has no readable ProductHints extent; nothing was changed.',
+      );
+    }
+    final soundStart = _indexOfBytes(data, ascii.encode('<?xml'), xmlEnd);
+    final zeroEnd = soundStart < 0 ? data.length : soundStart;
+    final out = Uint8List.fromList(data);
+    _zeroRange(out, xmlEnd, zeroEnd);
+    return out;
+  }
+
   static bool _startsWithMagic(Uint8List data) {
     final magic = ascii.encode(mtdMagic);
     return data.length >= magic.length &&
@@ -346,6 +425,14 @@ class NicntContainer {
     }
   }
 
+  static bool _bytesMatch(Uint8List data, int offset, List<int> needle) {
+    if (offset < 0 || offset + needle.length > data.length) return false;
+    for (var i = 0; i < needle.length; i++) {
+      if (data[offset + i] != needle[i]) return false;
+    }
+    return true;
+  }
+
   static void _writeUtf16LeNullTerminated(
     Uint8List target,
     int offset,
@@ -390,5 +477,39 @@ class NicntContainer {
       if (matched) return i;
     }
     return -1;
+  }
+}
+
+/// Result of [NicntContainer.inspectTrailer]: which binary trailer markers a
+/// container carries and whether their layout is consistent with the declared
+/// XML extent.
+class NicntTrailerInspection {
+  const NicntTrailerInspection({
+    required this.isContainer,
+    required this.anomalous,
+    required this.markerOffsets,
+    required this.expectedMtd2Offset,
+    required this.expectedToc1Offset,
+  });
+
+  final bool isContainer;
+  final bool anomalous;
+  final List<int> markerOffsets;
+  final int expectedMtd2Offset;
+  final int expectedToc1Offset;
+
+  String get detail {
+    if (!isContainer) return 'Not an NI FC MTD container.';
+    if (!anomalous) {
+      return markerOffsets.isEmpty
+          ? 'No binary trailer markers; header-only container.'
+          : 'Trailer markers match the canonical layout: '
+              '${markerOffsets.map((o) => '0x${o.toRadixString(16)}').join(', ')}.';
+    }
+    return 'Trailer markers at '
+        '${markerOffsets.map((o) => '0x${o.toRadixString(16)}').join(', ')} '
+        'do not match the canonical layout (expected 0x'
+        '${expectedMtd2Offset.toRadixString(16)} and 0x'
+        '${expectedToc1Offset.toRadixString(16)} for the declared XML extent).';
   }
 }

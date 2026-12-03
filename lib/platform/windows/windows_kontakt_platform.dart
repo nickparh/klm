@@ -20,7 +20,8 @@ import 'package:kontakt_library_manager/platform/windows/windows_native_mutation
 import 'package:kontakt_library_manager/platform/windows/kontakt8_database.dart';
 import 'package:kontakt_library_manager/platform/windows/windows_portable_settings.dart';
 
-class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
+class WindowsKontaktPlatform
+    implements KontaktPlatform, KontaktXmlCreator, KontaktNicntRebuilder {
   static const _registryChannel = MethodChannel(
     'com.juanayala.kontaktLibraryManager/windows_registry',
   );
@@ -188,6 +189,7 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
         prevalidated = evaluated;
       }
     }
+    prevalidated = await _applyNicntTrailerChecks(prevalidated);
     final libraries =
         await _validator.validateAsync(
             prevalidated,
@@ -261,9 +263,10 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
       }
     }
 
+    final trailerChecked = await _applyNicntTrailerChecks(assembler.build());
     final libraries =
         await _validator.validateAsync(
-            assembler.build(),
+            trailerChecked,
             pathProbe: _probeContentPath,
           )
           ..sort(
@@ -528,6 +531,143 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
         ),
       );
       return const <FileSystemEntity>[];
+    }
+  }
+
+  /// Reads every library's single NICNT and flags containers whose binary
+  /// trailer does not match the canonical layout. Read-only: nothing is
+  /// modified during the scan, and non-anomalous containers stay untouched.
+  Future<List<KontaktLibrary>> _applyNicntTrailerChecks(
+    List<KontaktLibrary> libraries,
+  ) async {
+    final checked = <KontaktLibrary>[];
+    for (final library in libraries) {
+      final issue = await _nicntTrailerIssue(library);
+      checked.add(
+        issue == null
+            ? library
+            : library.copyWith(issues: [...library.issues, issue]),
+      );
+    }
+    return checked;
+  }
+
+  Future<LibraryIssue?> _nicntTrailerIssue(KontaktLibrary library) async {
+    final path = library.contentPath?.trim();
+    if (path == null || path.isEmpty) return null;
+    final file = await _singleNicntFile(path);
+    if (file == null) return null;
+    try {
+      if (await file.length() > 32 * 1024 * 1024) return null;
+      final bytes = await file.readAsBytes();
+      final inspection = NicntContainer.inspectTrailer(bytes);
+      if (!inspection.anomalous) return null;
+      return LibraryIssue(
+        code: 'nicnt_trailer_anomaly',
+        message:
+            'The NICNT container has a malformed binary trailer; Kontakt may refuse to load this library. '
+            'Rebuilding the trailer creates an automatic backup and never touches metadata or authorization fields.',
+        severity: IssueSeverity.warning,
+      );
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  Future<File?> _singleNicntFile(String contentPath) async {
+    try {
+      final files = await Directory(contentPath)
+          .list(followLinks: false)
+          .where((e) => e is File && e.path.toLowerCase().endsWith('.nicnt'))
+          .toList();
+      if (files.length != 1) return null;
+      return files.single as File;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Rebuilds a malformed NICNT trailer in place: backs the file up first,
+  /// zeroes everything between the metadata and the trailing payload, and
+  /// verifies the result before replacing the original. Metadata, SNPID, and
+  /// authorization fields are never modified, and consistent containers are
+  /// rejected so working registrations cannot be damaged.
+  @override
+  Future<void> rebuildNicntTrailer(KontaktLibrary library) async {
+    final path = library.contentPath?.trim();
+    if (path == null || path.isEmpty) {
+      throw const FormatException('The library content path is missing.');
+    }
+    final file = await _singleNicntFile(path);
+    if (file == null) {
+      throw const FormatException(
+        'Exactly one readable NICNT is required to rebuild the trailer.',
+      );
+    }
+    if (await file.length() > 32 * 1024 * 1024) {
+      throw const FormatException('The NICNT is too large.');
+    }
+    final original = await file.readAsBytes();
+    final inspection = NicntContainer.inspectTrailer(original);
+    if (!inspection.isContainer || !inspection.anomalous) {
+      throw const FormatException(
+        'The NICNT trailer is already consistent; nothing was changed.',
+      );
+    }
+    final xmlEnd = NicntContainer.productHintsEnd(original);
+    if (xmlEnd < 0) {
+      throw const FormatException(
+        'The NICNT has no readable ProductHints extent; nothing was changed.',
+      );
+    }
+    final sanitized = NicntContainer.sanitizeTrailer(original);
+    if (sanitized.length != original.length ||
+        !NicntContainer.validateContainerBytes(sanitized) ||
+        NicntContainer.inspectTrailer(sanitized).anomalous) {
+      throw const FormatException(
+        'The sanitized NICNT failed verification; nothing was changed.',
+      );
+    }
+    for (var i = 0; i < xmlEnd; i++) {
+      if (sanitized[i] != original[i]) {
+        throw const FormatException(
+          'Sanitization would modify the metadata region; nothing was changed.',
+        );
+      }
+    }
+    await _ensureKontaktClosed();
+    final backupPath = await _reserveBackupPath(file.path);
+    try {
+      await File(backupPath).writeAsBytes(original, flush: true);
+    } on FileSystemException {
+      rethrow;
+    }
+    try {
+      final temp = File(
+        '${file.parent.path}${Platform.pathSeparator}'
+        '.klm-${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
+      await temp.writeAsBytes(sanitized, flush: true);
+      await temp.rename(file.path);
+    } on FileSystemException {
+      // Best-effort rollback: the backup still holds the original bytes.
+      try {
+        await File(backupPath).copy(file.path);
+      } on FileSystemException {
+        // Keep the backup; the user can restore it manually.
+      }
+      rethrow;
+    }
+  }
+
+  Future<String> _reserveBackupPath(String target) async {
+    final base = '$target.klm-backup';
+    if (!await File(base).exists()) return base;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    var attempt = 1;
+    while (true) {
+      final candidate = '$base-$stamp-${attempt++}';
+      if (!await File(candidate).exists()) return candidate;
     }
   }
 

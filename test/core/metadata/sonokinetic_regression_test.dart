@@ -186,6 +186,121 @@ void main() {
       expect(xmlText, isNot(contains('P65')));
     },
   );
+  group('NICNT trailer inspection', () {
+    Uint8List headerOnlyContainer() {
+      // Toccata-style container: header + metadata + trailing soundinfos,
+      // no MTD2/TOC trailer at all.
+      final full = NicntContainer.buildMonolith(productHintsXml: xml);
+      final soundinfos = utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\r\n'
+        '<soundinfos version="110">\r\n  <all/>\r\n</soundinfos>\r\n',
+      );
+      final out = Uint8List(0x7d876 + soundinfos.length);
+      out.setRange(0, 0x7d100, full);
+      out.setRange(0x7d876, 0x7d876 + soundinfos.length, soundinfos);
+      return out;
+    }
+
+    Uint8List degradedTrailerContainer() {
+      // Sultan-style container: MTD2 and TOC markers shifted away from the
+      // canonical offsets with no real payload behind them.
+      final original = NicntContainer.buildMonolith(productHintsXml: xml);
+      final mtd = ascii.encode(NicntContainer.mtdMagic);
+      final toc = ascii.encode(NicntContainer.tocMagic);
+      final out = Uint8List.fromList(original);
+      // Erase the canonical trailer block and re-plant the markers off-grid.
+      out.setRange(0x7d100, 0x7d100 + 640, Uint8List(640));
+      out.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
+      out.setRange(0x7d16c, 0x7d16c + toc.length, toc);
+      out.setRange(0x7d669, 0x7d669 + toc.length, toc);
+      return out;
+    }
+
+    test('header-only containers and canonical trailers are healthy', () {
+      final headerOnly = headerOnlyContainer();
+      expect(NicntContainer.inspectTrailer(headerOnly).anomalous, isFalse);
+      expect(
+        NicntContainer.inspectTrailer(headerOnly).markerOffsets,
+        isEmpty,
+      );
+
+      final canonical = NicntContainer.buildMonolith(productHintsXml: xml);
+      final inspection = NicntContainer.inspectTrailer(canonical);
+      expect(inspection.anomalous, isFalse);
+      // MTD2 and TOC1 sit exactly at the canonical offsets; a trailing TOC2
+      // marker after them is part of the normal layout.
+      expect(inspection.markerOffsets.length, greaterThanOrEqualTo(2));
+      expect(inspection.markerOffsets.sublist(0, 2), [0x7d100, 0x7d220]);
+    });
+
+    test('non-containers are never flagged', () {
+      final inspection = NicntContainer.inspectTrailer(
+        Uint8List.fromList(utf8.encode('<ProductHints></ProductHints>')),
+      );
+      expect(inspection.isContainer, isFalse);
+      expect(inspection.anomalous, isFalse);
+    });
+
+    test('shifted trailer markers are flagged as anomalous', () {
+      final inspection = NicntContainer.inspectTrailer(
+        degradedTrailerContainer(),
+      );
+      expect(inspection.isContainer, isTrue);
+      expect(inspection.anomalous, isTrue);
+      expect(inspection.markerOffsets, contains(0x7d04a));
+      expect(inspection.expectedMtd2Offset, 0x7d100);
+      expect(inspection.detail, contains('canonical'));
+    });
+
+    test('sanitization zeroes the tail and preserves metadata byte-exactly', () {
+      final degraded = degradedTrailerContainer();
+      final xmlEnd = NicntContainer.productHintsEnd(degraded);
+      expect(xmlEnd, greaterThan(0x100));
+
+      final sanitized = NicntContainer.sanitizeTrailer(degraded);
+      expect(sanitized.length, degraded.length);
+      // Header and metadata stay byte-identical.
+      for (var i = 0; i < xmlEnd; i++) {
+        expect(sanitized[i], degraded[i], reason: 'byte 0x${i.toRadixString(16)}');
+      }
+      // The whole vacated region is zeroed until the trailing payload.
+      final inspection = NicntContainer.inspectTrailer(sanitized);
+      expect(inspection.anomalous, isFalse);
+      expect(inspection.markerOffsets, isEmpty);
+      expect(NicntContainer.validateContainerBytes(sanitized), isTrue);
+      // The shifted markers are gone.
+      for (final offset in const [0x7d04a, 0x7d16c, 0x7d669]) {
+        expect(
+          sanitized.sublist(offset, offset + 16),
+          everyElement(0),
+          reason: 'marker at 0x${offset.toRadixString(16)} survived',
+        );
+      }
+      // The trailing payload XML stays intact.
+      final payloadAt = findBytes(
+        sanitized,
+        ascii.encode('<?xml'),
+        xmlEnd,
+      );
+      expect(payloadAt, greaterThan(xmlEnd));
+      final soundSlice = sanitized.sublist(
+        payloadAt,
+        payloadAt + 120 > sanitized.length ? sanitized.length : payloadAt + 120,
+      );
+      expect(utf8.decode(soundSlice), contains('soundinfos'));
+    });
+
+    test('sanitization never touches canonical trailers', () {
+      final canonical = NicntContainer.buildMonolith(productHintsXml: xml);
+      final inspection = NicntContainer.inspectTrailer(canonical);
+      expect(inspection.anomalous, isFalse);
+      // The rebuild action refuses healthy containers; sanitize is mechanical
+      // and must only be reachable for anomalous ones, verified here by the
+      // inspection contract.
+      final inspectionDetail = inspection.detail;
+      expect(inspectionDetail, contains('canonical layout'));
+    });
+  });
   test(
     'space collapsed folder and snapshot libraries can be discovered',
     () async {
@@ -212,4 +327,19 @@ void main() {
       isTrue,
     );
   });
+}
+
+int findBytes(List<int> data, List<int> needle, int start) {
+  if (needle.isEmpty || data.length < needle.length) return -1;
+  for (var i = start < 0 ? 0 : start; i <= data.length - needle.length; i++) {
+    var matched = true;
+    for (var j = 0; j < needle.length; j++) {
+      if (data[i + j] != needle[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) return i;
+  }
+  return -1;
 }

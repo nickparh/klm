@@ -106,3 +106,9 @@ abstract class KontaktPlatform {
 abstract interface class KontaktXmlCreator {
   Future<void> createMissingServiceXml(KontaktLibrary library);
 }
+
+/// Rebuilds the binary trailer of a library's NICNT container in place,
+/// creating an automatic backup first. Only anomalous trailers are touched.
+abstract interface class KontaktNicntRebuilder {
+  Future<void> rebuildNicntTrailer(KontaktLibrary library);
+}

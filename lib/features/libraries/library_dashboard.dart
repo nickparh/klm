@@ -660,6 +660,27 @@ class _LibraryActionController {
     );
   }
 
+  Future<void> rebuildNicntTrailer(
+    BuildContext context,
+    KontaktLibrary library,
+  ) async {
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(context.l10n.tr('rebuildNicntTitle')),
+            content: Text(context.l10n.tr('rebuildNicntConfirmation')),
+            actions: _confirmationActions(context),
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+    await runMutation(
+      context,
+      () => controller.rebuildNicntTrailer(library),
+    );
+  }
+
   Future<void> repairLibrary(
     BuildContext context,
     KontaktLibrary library,
@@ -1796,6 +1817,11 @@ class _InventoryViewState extends State<_InventoryView> {
               controller.platform.capabilities.platformName == 'Windows'
           ? () => actions.createMissingXml(context, library)
           : null,
+      onRebuildNicnt:
+          library.issues.any((issue) => issue.code == 'nicnt_trailer_anomaly') &&
+              controller.platform.capabilities.platformName == 'Windows'
+          ? () => actions.rebuildNicntTrailer(context, library)
+          : null,
       onRelocate: () => actions.relocateLibrary(context, library),
       onRemove: () => actions.removeLibrary(context, library),
     );
@@ -2288,6 +2314,7 @@ class _LibraryCard extends StatelessWidget {
     required this.onAlignSnpid,
     required this.onRepair,
     this.onCreateXml,
+    this.onRebuildNicnt,
     required this.onRelocate,
     required this.onRemove,
     required this.selected,
@@ -2301,6 +2328,7 @@ class _LibraryCard extends StatelessWidget {
   final VoidCallback onAlignSnpid;
   final VoidCallback onRepair;
   final VoidCallback? onCreateXml;
+  final VoidCallback? onRebuildNicnt;
   final VoidCallback onRelocate;
   final VoidCallback onRemove;
   final bool selected;
@@ -2395,6 +2423,7 @@ class _LibraryCard extends StatelessWidget {
               if (value == 'diagnose') onDiagnose();
               if (value == 'alignSnpid') onAlignSnpid();
               if (value == 'createMissingXml') onCreateXml?.call();
+              if (value == 'rebuildNicnt') onRebuildNicnt?.call();
               if (value == 'repair') onRepair();
               if (value == 'relocate') onRelocate();
               if (value == 'remove') onRemove();
@@ -2408,6 +2437,16 @@ class _LibraryCard extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.note_add_outlined),
                     title: Text(context.l10n.tr('createMissingXmlTitle')),
+                  ),
+                ),
+              if (onRebuildNicnt != null)
+                PopupMenuItem(
+                  value: 'rebuildNicnt',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.build_circle_outlined),
+                    title: Text(context.l10n.tr('rebuildNicntTitle')),
                   ),
                 ),
               if (library.canAlignSnpid)
@@ -2813,6 +2852,9 @@ class _DiagnosticActionsMenu extends StatelessWidget {
         if (value == 'createMissingXml') {
           actions.createMissingXml(context, library);
         }
+        if (value == 'rebuildNicnt') {
+          actions.rebuildNicntTrailer(context, library);
+        }
         if (value == 'reveal') actions.revealLibrary(context, library);
         if (value == 'repair') actions.repairLibrary(context, library);
         if (value == 'relocate') actions.relocateLibrary(context, library);
@@ -2829,6 +2871,17 @@ class _DiagnosticActionsMenu extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.note_add_outlined),
               title: Text(context.l10n.tr('createMissingXmlTitle')),
+            ),
+          ),
+        if (library.issues.any((issue) => issue.code == 'nicnt_trailer_anomaly') &&
+            actions.controller.platform.capabilities.platformName == 'Windows')
+          PopupMenuItem(
+            value: 'rebuildNicnt',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.build_circle_outlined),
+              title: Text(context.l10n.tr('rebuildNicntTitle')),
             ),
           ),
         if (library.canAlignSnpid)
