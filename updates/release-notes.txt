@@ -1,1 +1,3 @@
-- Fixed Show in Folder on Windows so it opens the library folder, including paths that contain spaces.
+- Diagnostics now record which Kontakt 8 database file was read (path, size, modification time, WAL/SHM state) and list every row when matching fails.
+- New Windows action "Rebuild NICNT trailer" repairs containers that Kontakt refuses to load: automatic backup, metadata and authorization fields untouched.
+- NICNT metadata patching never leaves stale bytes in padded containers.
