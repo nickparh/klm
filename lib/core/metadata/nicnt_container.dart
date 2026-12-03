@@ -204,7 +204,13 @@ class NicntContainer {
         _bytesMatch(data, markers[0], mtd) &&
         markers[1] == expectedToc1 &&
         _bytesMatch(data, markers[1], toc);
-    final anomalous = markers.isNotEmpty && !canonicalStart;
+    // Some vendor containers ship a consistent alternative layout: the MTD2
+    // body carries the 0xf0 run, a resource count, and a payload length, the
+    // TOC1 sits exactly at MTD2+0x120, and the TOC chain ends with an 0xf1
+    // run before the next marker. These load in Kontakt and must never be
+    // flagged (observed in working Carousel/HurdyGurdy containers).
+    final alternativeConsistent = _hasConsistentTrailerChain(data, markers);
+    final anomalous = markers.isNotEmpty && !canonicalStart && !alternativeConsistent;
     return NicntTrailerInspection(
       isContainer: true,
       anomalous: anomalous,
@@ -495,6 +501,30 @@ class NicntContainer {
       if (data[offset + i] != needle[i]) return false;
     }
     return true;
+  }
+
+  static bool _hasConsistentTrailerChain(Uint8List data, List<int> markers) {
+    if (markers.length < 3) return false;
+    final mtd = ascii.encode(mtdMagic);
+    final toc = ascii.encode(tocMagic);
+    final mtd2 = markers[0];
+    if (!_bytesMatch(data, mtd2, mtd)) return false;
+    if (markers[1] != mtd2 + 0x120 || !_bytesMatch(data, markers[1], toc)) {
+      return false;
+    }
+    // MTD2 body: 0xf0 run at +0x108, resource count >= 1 at +0x110, and a
+    // plausible payload length at +0x118.
+    for (var i = 0; i < 8; i++) {
+      if (data[mtd2 + 0x108 + i] != 0xf0) return false;
+    }
+    final view = ByteData.sublistView(data);
+    final resourceCount = view.getUint64(mtd2 + 0x110, Endian.little);
+    final payloadLength = view.getUint64(mtd2 + 0x118, Endian.little);
+    if (resourceCount < 1 || resourceCount > 4096) return false;
+    if (payloadLength == 0 || payloadLength > data.length) return false;
+    // The TOC chain must end with an 0xf1 run before the next marker.
+    const f1Run = [0xf1, 0xf1, 0xf1, 0xf1, 0xf1, 0xf1, 0xf1, 0xf1];
+    return _indexOfBytes(data, f1Run, markers[1], maxStart: markers[2]) >= 0;
   }
 
   static void _writeUtf16LeNullTerminated(

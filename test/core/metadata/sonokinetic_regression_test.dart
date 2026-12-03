@@ -240,6 +240,55 @@ void main() {
       expect(inspection.anomalous, isFalse);
     });
 
+    test(
+      'a consistent alternative trailer chain is healthy, not anomalous',
+      () {
+        // Carousel/HurdyGurdy layout: markers shifted from canonical, but the
+        // MTD2 body carries the 0xf0 run, resource count, payload length, the
+        // TOC1 sits exactly at MTD2+0x120, and an 0xf1 run closes the chain.
+        final base = headerOnlyContainer();
+        const mtd2 = 0x7d07c;
+        final out = Uint8List.fromList(base);
+        final mtd = ascii.encode(NicntContainer.mtdMagic);
+        final toc = ascii.encode(NicntContainer.tocMagic);
+        out.setRange(mtd2, mtd2 + mtd.length, mtd);
+        final body = ByteData.sublistView(out);
+        body.setUint32(mtd2 + 0x84, 2, Endian.little);
+        body.setUint32(mtd2 + 0x90, 1, Endian.little);
+        body.setUint64(mtd2 + 0x100, 1, Endian.little);
+        for (var i = 0; i < 8; i++) {
+          out[mtd2 + 0x108 + i] = 0xf0;
+        }
+        body.setUint64(mtd2 + 0x110, 1, Endian.little);
+        body.setUint64(mtd2 + 0x118, 54344, Endian.little);
+        final toc1 = mtd2 + 0x120;
+        out.setRange(toc1, toc1 + toc.length, toc);
+        // One 640-byte TOC record naming the real .db.cache resource.
+        final record = toc1 + 0x260;
+        body.setUint64(record, 0, Endian.little);
+        body.setUint64(record + 8, 1, Endian.little);
+        final name = '.db.cache'.codeUnits;
+        for (var i = 0; i < name.length; i++) {
+          out[record + 0x20 + i * 2] = name[i];
+        }
+        final endRun = record + 0x280 + 8;
+        for (var i = 0; i < 8; i++) {
+          out[endRun + i] = 0xf1;
+        }
+        final toc2 = endRun + 24;
+        out.setRange(toc2, toc2 + toc.length, toc);
+
+        final inspection = NicntContainer.inspectTrailer(out);
+        expect(inspection.isContainer, isTrue);
+        expect(inspection.anomalous, isFalse);
+        expect(inspection.markerOffsets, [
+          mtd2,
+          toc1,
+          toc2,
+        ]);
+      },
+    );
+
     test('shifted trailer markers are flagged as anomalous', () {
       final inspection = NicntContainer.inspectTrailer(
         degradedTrailerContainer(),
