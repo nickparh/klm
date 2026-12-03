@@ -551,7 +551,7 @@ void main() {
     final card = find.byKey(const ValueKey('library-card-alpha'));
     final unfilteredHeight = tester.getSize(card).height;
     expect(
-      find.descendant(of: card, matching: find.text('Healthy')),
+      find.descendant(of: card, matching: find.text('No issue detected')),
       findsNothing,
     );
     expect(
@@ -564,7 +564,7 @@ void main() {
 
     await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Healthy').last);
+    await tester.tap(find.text('No issues found').last);
     await tester.pumpAndSettle();
     final filteredHeight = tester.getSize(card).height;
 

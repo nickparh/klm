@@ -152,7 +152,40 @@ class WindowsKontaktPlatform implements KontaktPlatform, KontaktXmlCreator {
       parser: _parser,
     );
     if (database.rows != null) {
-      prevalidated = Kontakt8Database.apply(prevalidated, database.rows!);
+      final evaluated = Kontakt8Database.apply(prevalidated, database.rows!);
+      final comparable = prevalidated
+          .where(
+            (library) =>
+                library.contentPath?.trim().isNotEmpty == true &&
+                (library.hasLegacyRegistration || library.hasInstalledProduct),
+          )
+          .length;
+      final unmatched = evaluated
+          .where(
+            (library) => library.issues.any(
+              (issue) => issue.code == 'kontakt8_db_no_match',
+            ),
+          )
+          .length;
+      // Zero coverage across every registration is an inconclusive database
+      // comparison, not evidence that each library is missing from Kontakt.
+      if (comparable > 0 && unmatched == comparable) {
+        diagnostics.add(
+          InventoryDiagnostic(
+            code: 'kontakt8_db_unmatched_all',
+            title: 'Kontakt 8 database could not be matched',
+            message:
+                'No registrations could be matched to the database. Their status in Kontakt was not established.',
+            severity: IssueSeverity.warning,
+            detail:
+                'LOCALAPPDATA: ${Platform.environment['LOCALAPPDATA'] ?? '—'}. '
+                'Database rows: ${database.rows!.length}; registrations: $comparable. '
+                'Sample DB rows: ${database.rows!.take(3).map((row) => '${row['path'] ?? '—'} [${row['productId'] ?? '—'}]').join('; ')}',
+          ),
+        );
+      } else {
+        prevalidated = evaluated;
+      }
     }
     final libraries =
         await _validator.validateAsync(

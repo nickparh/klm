@@ -327,7 +327,7 @@ class AppLocalizations {
           'The inventory remains available in safe read-only mode. Record changes use a bundled one-time component and never require background access.',
       'understood': 'Got it',
       'total': 'Total',
-      'healthy': 'Healthy',
+      'healthy': 'No issues found',
       'needsAttention': 'Needs attention',
       'offline': 'Offline',
       'searchHint': 'Search by name, path, or SNPID…',
@@ -361,7 +361,7 @@ class AppLocalizations {
       'repairRecords': 'Repair records',
       'relocateLibrary': 'Relocate library',
       'removeRecords': 'Remove records',
-      'healthHealthy': 'Healthy',
+      'healthHealthy': 'No issue detected',
       'healthIncomplete': 'Incomplete',
       'healthErrors': 'Errors found',
       'diagnosticsEyebrow': 'SYSTEM HEALTH',
@@ -450,6 +450,10 @@ class AppLocalizations {
           'Kontakt 8 database and registration contain different paths. Check the paths before making changes.',
       'issue_kontakt8_db_no_match':
           'No matching entry was found in the Kontakt 8 database. Playback has not been verified.',
+      'diagnostic_kontakt8_db_unmatched_all_title':
+          'Database comparison inconclusive',
+      'diagnostic_kontakt8_db_unmatched_all_message':
+          'No registrations could be matched to the Kontakt 8 database. This does not mean that libraries are absent or broken.',
       'diagnostic_kontakt8_db_missing_title': 'Kontakt 8 database not found',
       'diagnostic_kontakt8_db_missing_message':
           'The Kontakt 8 database was not found; its state could not be checked.',
@@ -698,7 +702,7 @@ class AppLocalizations {
           'El inventario sigue disponible en modo seguro de lectura. Los cambios de registros utilizan un componente puntual incluido y nunca requieren acceso en segundo plano.',
       'understood': 'Entendido',
       'total': 'Total',
-      'healthy': 'Sin problemas',
+      'healthy': 'Sin incidencias',
       'needsAttention': 'Requieren atención',
       'offline': 'Fuera de línea',
       'searchHint': 'Buscar por nombre, ruta o SNPID…',
@@ -734,7 +738,7 @@ class AppLocalizations {
       'repairRecords': 'Reparar registros',
       'relocateLibrary': 'Reubicar librería',
       'removeRecords': 'Eliminar registros',
-      'healthHealthy': 'Correcta',
+      'healthHealthy': 'Sin incidencias detectadas',
       'healthIncomplete': 'Incompleta',
       'healthErrors': 'Con errores',
       'diagnosticsEyebrow': 'SALUD DEL SISTEMA',
@@ -827,6 +831,10 @@ class AppLocalizations {
           'Las rutas de la base de Kontakt 8 y el registro son distintas. Compruébelas antes de cambiar nada.',
       'issue_kontakt8_db_no_match':
           'No se encontró una entrada coincidente en la base de Kontakt 8. La reproducción no se ha verificado.',
+      'diagnostic_kontakt8_db_unmatched_all_title':
+          'Comparación de base de datos no concluyente',
+      'diagnostic_kontakt8_db_unmatched_all_message':
+          'No se pudieron relacionar los registros con la base de Kontakt 8. Esto no significa que las bibliotecas falten o estén dañadas.',
       'diagnostic_kontakt8_db_missing_title':
           'No se encontró la base de Kontakt 8',
       'diagnostic_kontakt8_db_missing_message':
@@ -991,7 +999,7 @@ class AppLocalizations {
           'O inventário permanece disponível no modo seguro de somente leitura. As alterações de registros usam um componente pontual incluído e nunca exigem acesso em segundo plano.',
       'understood': 'Entendi',
       'total': 'Total',
-      'healthy': 'Sem problemas',
+      'healthy': 'Sem problemas detectados',
       'needsAttention': 'Precisam de atenção',
       'offline': 'Offline',
       'searchHint': 'Buscar por nome, caminho ou SNPID…',
@@ -1027,7 +1035,7 @@ class AppLocalizations {
       'repairRecords': 'Reparar registros',
       'relocateLibrary': 'Realocar biblioteca',
       'removeRecords': 'Remover registros',
-      'healthHealthy': 'Correta',
+      'healthHealthy': 'Sem problema detectado',
       'healthIncomplete': 'Incompleta',
       'healthErrors': 'Com erros',
       'diagnosticsEyebrow': 'SAÚDE DO SISTEMA',
@@ -1118,6 +1126,10 @@ class AppLocalizations {
           'Os caminhos no banco do Kontakt 8 e no registro são diferentes. Confira antes de alterar.',
       'issue_kontakt8_db_no_match':
           'Nenhuma entrada correspondente foi encontrada no banco do Kontakt 8. A reprodução não foi verificada.',
+      'diagnostic_kontakt8_db_unmatched_all_title':
+          'Comparação do banco inconclusiva',
+      'diagnostic_kontakt8_db_unmatched_all_message':
+          'Não foi possível associar os registros ao banco do Kontakt 8. Isso não significa que as bibliotecas estejam ausentes ou quebradas.',
       'diagnostic_kontakt8_db_missing_title':
           'Banco do Kontakt 8 não encontrado',
       'diagnostic_kontakt8_db_missing_message':
@@ -1239,7 +1251,7 @@ class AppLocalizations {
       'helperPendingMessage': '清单仍可在安全的只读模式下使用。记录更改使用随附的一次性组件，绝不要求后台访问。',
       'understood': '知道了',
       'total': '总计',
-      'healthy': '正常',
+      'healthy': '未发现问题',
       'needsAttention': '需要注意',
       'offline': '离线',
       'searchHint': '按名称、路径或 SNPID 搜索…',
@@ -1270,7 +1282,7 @@ class AppLocalizations {
       'repairRecords': '修复记录',
       'relocateLibrary': '移动音色库',
       'removeRecords': '删除记录',
-      'healthHealthy': '正常',
+      'healthHealthy': '未发现问题',
       'healthIncomplete': '不完整',
       'healthErrors': '存在错误',
       'diagnosticsEyebrow': '系统健康',
@@ -1349,6 +1361,9 @@ class AppLocalizations {
       'issue_kontakt8_db_state_4': 'Kontakt 8 显示状态 4，可能无法找到内容。数据库未更改。',
       'issue_kontakt8_db_path_mismatch': 'Kontakt 8 数据库与注册信息中的路径不同。更改前请检查。',
       'issue_kontakt8_db_no_match': 'Kontakt 8 数据库中未找到匹配项，尚未验证能否加载。',
+      'diagnostic_kontakt8_db_unmatched_all_title': '数据库比对无结果',
+      'diagnostic_kontakt8_db_unmatched_all_message':
+          '无法将注册信息与 Kontakt 8 数据库匹配。这并不表示音色库缺失或损坏。',
       'diagnostic_kontakt8_db_missing_title': '未找到 Kontakt 8 数据库',
       'diagnostic_kontakt8_db_missing_message': '未找到 Kontakt 8 数据库，无法检查状态。',
       'diagnostic_kontakt8_db_unavailable_title': '未检查 Kontakt 8 数据库',
@@ -1465,7 +1480,7 @@ class AppLocalizations {
           'Список библиотек доступен в безопасном режиме только для чтения. Изменения записей выполняются разовым встроенным компонентом и не требуют фонового доступа.',
       'understood': 'Понятно',
       'total': 'Всего',
-      'healthy': 'Исправны',
+      'healthy': 'Проблем не выявлено',
       'needsAttention': 'Требуют внимания',
       'offline': 'Офлайн',
       'searchHint': 'Поиск по имени, пути или SNPID…',
@@ -1500,7 +1515,7 @@ class AppLocalizations {
       'repairRecords': 'Исправить записи',
       'relocateLibrary': 'Переместить библиотеку',
       'removeRecords': 'Удалить записи',
-      'healthHealthy': 'Исправна',
+      'healthHealthy': 'Проблем не выявлено',
       'healthIncomplete': 'Неполная',
       'healthErrors': 'Есть ошибки',
       'diagnosticsEyebrow': 'СОСТОЯНИЕ СИСТЕМЫ',
@@ -1589,6 +1604,10 @@ class AppLocalizations {
           'Путь в базе Kontakt 8 отличается от пути в регистрации. Проверьте пути перед изменениями.',
       'issue_kontakt8_db_no_match':
           'В базе Kontakt 8 не найдена подходящая запись. Загрузка библиотеки не проверена.',
+      'diagnostic_kontakt8_db_unmatched_all_title':
+          'Сопоставление с базой не удалось',
+      'diagnostic_kontakt8_db_unmatched_all_message':
+          'KLM не смог сопоставить записи с базой Kontakt 8. Это не означает, что библиотеки отсутствуют или неисправны.',
       'diagnostic_kontakt8_db_missing_title': 'База Kontakt 8 не найдена',
       'diagnostic_kontakt8_db_missing_message':
           'База Kontakt 8 не найдена, её состояние не проверено.',

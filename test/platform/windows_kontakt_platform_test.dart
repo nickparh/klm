@@ -9,6 +9,108 @@ import 'package:kontakt_library_manager/platform/windows/windows_kontakt_platfor
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'database result is matched through the Windows method channel',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp('klm-db-channel-');
+      addTearDown(() => root.delete(recursive: true));
+      final service = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/Sultan').create();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readInventory') {
+          return [
+            {
+              'name': 'Sultan Drums',
+              'regKey': 'Sultan Drums',
+              'snpid': 'P65',
+              'contentPath': content.path,
+            },
+          ];
+        }
+        if (call.method == 'readKontakt8Database') {
+          return {
+            'status': 'ok',
+            'rows': [
+              {
+                'path': content.path,
+                'alias': 'Sultan Drums',
+                'state': 4,
+                'productId': 'P65',
+              },
+            ],
+          };
+        }
+        return null;
+      });
+      final snapshot = await WindowsKontaktPlatform(
+        serviceCenterPath: service.path,
+        installedProductsPath: installed.path,
+      ).scanLibraries();
+      expect(
+        snapshot.libraries.single.issues.map((i) => i.code),
+        contains('kontakt8_db_state_4'),
+      );
+      expect(
+        snapshot.libraries.single.issues.map((i) => i.code),
+        isNot(contains('kontakt8_db_no_match')),
+      );
+    },
+  );
+
+  test(
+    'zero database matches are a global inconclusive warning, not individual absent claims',
+    () async {
+      const channel = MethodChannel(
+        'com.juanayala.kontaktLibraryManager/windows_registry',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final root = await Directory.systemTemp.createTemp(
+        'klm-db-inconclusive-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      final service = await Directory('${root.path}/service').create();
+      final installed = await Directory('${root.path}/installed').create();
+      final content = await Directory('${root.path}/Sultan').create();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'readInventory') {
+          return [
+            {
+              'name': 'Sultan Drums',
+              'regKey': 'Sultan Drums',
+              'snpid': 'P65',
+              'contentPath': content.path,
+            },
+          ];
+        }
+        if (call.method == 'readKontakt8Database') {
+          return {'status': 'ok', 'rows': <Object>[]};
+        }
+        return null;
+      });
+      final snapshot = await WindowsKontaktPlatform(
+        serviceCenterPath: service.path,
+        installedProductsPath: installed.path,
+      ).scanLibraries();
+      expect(
+        snapshot.diagnostics.map((d) => d.code),
+        contains('kontakt8_db_unmatched_all'),
+      );
+      expect(
+        snapshot.libraries.single.issues.map((i) => i.code),
+        isNot(contains('kontakt8_db_no_match')),
+      );
+    },
+  );
+
   test('Windows exposes classic library ordering', () {
     final capabilities = WindowsKontaktPlatform().capabilities;
 

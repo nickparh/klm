@@ -14,6 +14,67 @@ void main() {
     contentPath: r'G:\Lib\Sultan',
     sources: {RegistrationSource.windowsRegistry},
   );
+  test('all seven real-world reported paths and IDs match database rows', () {
+    final rows = <Map<String, Object?>>[
+      {
+        'alias': 'Carousel',
+        'path': r'G:\Lib_OK!\SONOKINETIC\Sonokinetic Carousel',
+        'state': 1,
+        'productId': 'V70',
+      },
+      {
+        'alias': 'HurdyGurdy',
+        'path': r'G:\Lib_OK!\SONOKINETIC\Sonokinetic.Hurdy.Gurdy.KONTAKT',
+        'state': 1,
+        'productId': 'SSS',
+      },
+      {
+        'alias': 'Sleigh Bells',
+        'path': r'G:\Lib_OK!\SONOKINETIC\Sleighbells',
+        'state': 1,
+        'productId': 'P62',
+      },
+      {
+        'alias': 'Sultan Drums',
+        'path': r'G:\Lib_OK!\SONOKINETIC\Sonokinetic Sultan Drums KONTAKT',
+        'state': 1,
+        'productId': 'P65',
+      },
+      {
+        'alias': 'Sultan Strings',
+        'path':
+            r'G:\Lib_OK!\SONOKINETIC\Sonokinetic - Sultan Strings KONTAKT ONLY',
+        'state': 1,
+        'productId': 'P66',
+      },
+      {
+        'alias': 'Toccata',
+        'path': r'G:\Lib_OK!\SONOKINETIC\Toccata',
+        'state': 1,
+        'productId': 'P68',
+      },
+      {
+        'alias': 'Vivace',
+        'path': r'G:\Lib_OK!\SONOKINETIC\Sonokinetic Vivace 1.2',
+        'state': 1,
+        'productId': '979',
+      },
+    ];
+    final libraries = rows
+        .map(
+          (r) => KontaktLibrary(
+            id: r['alias'] as String,
+            name: r['alias'] as String,
+            snpid: r['productId'] as String,
+            contentPath: r['path'] as String,
+            sources: const {RegistrationSource.windowsRegistry},
+          ),
+        )
+        .toList();
+    final result = Kontakt8Database.apply(libraries, rows);
+    expect(result.length, 7);
+    expect(result.expand((r) => r.issues), isEmpty);
+  });
   test(
     'state 4 matched by path becomes an error without changing database',
     () {
