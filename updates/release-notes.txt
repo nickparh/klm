@@ -1,2 +1,1 @@
-- NICNT trailer detection refined: consistent alternative layouts (Carousel, HurdyGurdy) are no longer flagged; only containers that Kontakt rejects raise the warning.
-- The "Rebuild NICNT trailer" action refuses containers whose trailer holds real resource data, so working libraries can never be damaged.
+- Weak registration signals (no individual XML, no Kontakt 8 database entry) are now informational: only real problems mark a library as needing attention.
