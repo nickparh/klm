@@ -1,1 +1,6 @@
-- Weak registration signals (no individual XML, no Kontakt 8 database entry) are now informational: only real problems mark a library as needing attention.
+- Adding libraries no longer fails on read-only NICNT files: KLM clears the read-only attribute before replacing the file and shows a clear message if the file is still locked.
+- Before changing an existing NICNT, KLM keeps the original as <file>.nicnt.klm-backup.
+- If one library in a batch cannot be written, the others are still added and the failed ones are listed.
+- Multi-instrument libraries keep a single NICNT in their root folder: KLM no longer creates NICNT files inside instrument subfolders, ignores stray nested NICNTs, and resolves any picked instrument folder to its library root.
+- An unreadable NICNT falls back to the *_info.nkx in the same folder.
+- An empty library list explains when Kontakt Portable mode is on.
