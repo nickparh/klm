@@ -165,12 +165,34 @@ class LibraryCandidateScanner {
           parser: _parser,
         );
       case _FolderKind.missingMetadata:
-        final synthesized = await _detectUnindexedKontaktLibraryFolder(
-          directory,
+        // Instrument folder of an existing library: the root NICNT owns it.
+        final owner = await _findOwningLibraryRoot(directory);
+        if (owner != null) {
+          final ownerOutcome = await _readLibraryFolder(owner);
+          if (ownerOutcome.kind == _FolderKind.library) {
+            return SnpidAligner.alignCandidates(
+              ownerOutcome.candidates,
+              catalog: catalog,
+              existingLibraries: existingLibraries,
+              parser: _parser,
+            );
+          }
+          throw const LibraryCandidateException(
+            'The selected folder does not contain valid Kontakt library metadata.',
+          );
+        }
+        // Library without NICNT: one root candidate for the whole folder,
+        // including instruments kept in subfolders.
+        final found = <KontaktLibraryCandidate>[];
+        await _collectFromPath(
+          directory.path,
+          depth: 0,
+          candidates: found,
+          budget: _ScanBudget(),
         );
-        if (synthesized != null) {
+        if (found.isNotEmpty) {
           return SnpidAligner.alignCandidates(
-            <KontaktLibraryCandidate>[synthesized],
+            found,
             catalog: catalog,
             existingLibraries: existingLibraries,
             parser: _parser,
@@ -196,22 +218,64 @@ class LibraryCandidateScanner {
     required List<KontaktLibraryCandidate> candidates,
     required _ScanBudget budget,
   }) async {
-    if (!budget.take()) return;
-
-    final directory = Directory(path);
+    var directory = Directory(path);
     if (!await directory.exists()) return;
     if (_isFilesystemRoot(directory.path)) return;
 
-    final outcome = await _readLibraryFolder(directory);
-    if (outcome.kind == _FolderKind.library) {
-      candidates.addAll(outcome.candidates);
-      return;
+    // A folder picked inside an existing library (e.g. one of its instrument
+    // folders) belongs to that library: its root NICNT describes every
+    // instrument, so the root is added instead of a new nested library.
+    if (depth == 0 && !await _hasMetadataFiles(directory)) {
+      final owner = await _findOwningLibraryRoot(directory);
+      if (owner != null) directory = owner;
     }
-    // A folder that already has .nicnt / *_info.nkx is a product root.
-    // Do not search inside Reaktor or invalid metadata folders.
-    if (outcome.kind == _FolderKind.notKontakt) return;
 
-    final beforeChildren = candidates.length;
+    final result = await _collectLibraries(
+      directory,
+      depth: depth,
+      candidates: candidates,
+      budget: budget,
+    );
+    // Instrument folders that no deeper root claimed become libraries at the
+    // highest folder that groups them (the user's own selection at most).
+    for (final pending in result.pending) {
+      final synthesized = await _synthesizeCandidate(pending.directory);
+      if (synthesized != null) candidates.add(synthesized);
+    }
+  }
+
+  /// Walks the tree and returns instrument folders that still need a library
+  /// root. Rules, in order:
+  /// * a folder with any `.nicnt` / `*_info.nkx` is a product root — its
+  ///   subfolders are never searched, even when the metadata is unreadable,
+  ///   so no NICNT is ever created inside an existing library;
+  /// * a folder with a standard library layout (own Samples/Data/Resources or
+  ///   an Instruments-style subfolder) next to patches is a root itself;
+  /// * a bare folder holding only patches is an instrument folder; two or more
+  ///   sibling instrument folders are grouped under their common parent, which
+  ///   receives the single root NICNT.
+  Future<_CollectResult> _collectLibraries(
+    Directory directory, {
+    required int depth,
+    required List<KontaktLibraryCandidate> candidates,
+    required _ScanBudget budget,
+  }) async {
+    if (!budget.take()) return const _CollectResult.claimed();
+
+    final outcome = await _readLibraryFolder(directory);
+    switch (outcome.kind) {
+      case _FolderKind.library:
+        candidates.addAll(outcome.candidates);
+        return const _CollectResult.claimed();
+      case _FolderKind.notKontakt:
+      case _FolderKind.invalidMetadata:
+        return const _CollectResult.claimed();
+      case _FolderKind.missingMetadata:
+        break;
+    }
+
+    var claimedBelow = false;
+    final pending = <_PendingFolder>[];
     if (depth < _maxDepth) {
       try {
         final childDirs = <Directory>[];
@@ -230,24 +294,120 @@ class LibraryCandidateScanner {
         );
         for (final child in childDirs) {
           if (!budget.hasCapacity) break;
-          await _collectFromPath(
-            child.path,
+          final childResult = await _collectLibraries(
+            child,
             depth: depth + 1,
             candidates: candidates,
             budget: budget,
           );
+          claimedBelow = claimedBelow || childResult.claimed;
+          pending.addAll(childResult.pending);
         }
       } on FileSystemException {
-        // Fall through to check whether directory itself holds .nki patches.
+        // Fall through to check whether directory itself holds patches.
       }
     }
 
-    if (candidates.length == beforeChildren) {
-      final synthesized = await _detectUnindexedKontaktLibraryFolder(directory);
-      if (synthesized != null) {
-        candidates.add(synthesized);
+    if (!claimedBelow) {
+      final ownPatches = await _containsPlayableKontaktPatch(directory);
+      final standardLayout =
+          await _hasOwnSampleContent(directory) ||
+          await _hasInstrumentContainer(directory);
+      final onlyInstrumentFolders =
+          pending.isNotEmpty && pending.every((item) => !item.isGroup);
+      // Library root with its instruments in subfolders (or directly here).
+      if (standardLayout && (ownPatches || onlyInstrumentFolders)) {
+        final synthesized = await _synthesizeCandidate(directory);
+        if (synthesized != null) {
+          candidates.add(synthesized);
+          return const _CollectResult.claimed();
+        }
       }
+      if (pending.isEmpty && ownPatches) {
+        return _CollectResult.pending([
+          _PendingFolder(directory, isGroup: standardLayout),
+        ]);
+      }
+      if (onlyInstrumentFolders && (pending.length > 1 || ownPatches)) {
+        return _CollectResult.pending([
+          _PendingFolder(directory, isGroup: true),
+        ]);
+      }
+      return _CollectResult.pending(pending);
     }
+
+    // Siblings are real libraries, so this folder is a vendor/collection
+    // folder: every pending item becomes its own library.
+    for (final item in pending) {
+      final synthesized = await _synthesizeCandidate(item.directory);
+      if (synthesized != null) candidates.add(synthesized);
+    }
+    return const _CollectResult.claimed();
+  }
+
+  /// Returns the nearest ancestor (up to four levels) that holds library
+  /// metadata, so instrument folders resolve to their library root.
+  Future<Directory?> _findOwningLibraryRoot(Directory directory) async {
+    var current = directory;
+    for (var level = 0; level < 4; level++) {
+      final parent = current.parent;
+      if (parent.path == current.path || _isFilesystemRoot(parent.path)) {
+        return null;
+      }
+      if (await _hasMetadataFiles(parent)) return parent;
+      current = parent;
+    }
+    return null;
+  }
+
+  Future<bool> _hasOwnSampleContent(Directory directory) async {
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        final name = _fileName(entity.path).toLowerCase();
+        if (name.startsWith('._')) continue;
+        if (entity is Directory) {
+          if (const {
+            'samples',
+            'sounds',
+            'data',
+            'resource',
+            'resources',
+            'wav',
+            'ncw',
+            'waves',
+          }.contains(name)) {
+            return true;
+          }
+          continue;
+        }
+        if (name.endsWith('.ncw') ||
+            name.endsWith('.wav') ||
+            name.endsWith('.nkr') ||
+            (name.endsWith('.nkc') && !name.endsWith('_info.nkc')) ||
+            (name.endsWith('.nkx') && !name.endsWith('_info.nkx'))) {
+          return true;
+        }
+      }
+    } on FileSystemException {
+      return false;
+    }
+    return false;
+  }
+
+  Future<bool> _hasInstrumentContainer(Directory directory) async {
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        if (_instrumentContainerNames.contains(
+          _fileName(entity.path).toLowerCase(),
+        )) {
+          return true;
+        }
+      }
+    } on FileSystemException {
+      return false;
+    }
+    return false;
   }
 
   Future<_FolderRead> _readLibraryFolder(Directory directory) async {
@@ -322,10 +482,9 @@ class LibraryCandidateScanner {
     return const _FolderRead(_FolderKind.notKontakt);
   }
 
-  /// Detects Open-Kontakt ("KONTAKT ONLY") library folders that contain
-  /// playable `.nki` / `.nkm` patches without a `.nicnt` or `*_info.nkx` file,
-  /// preparing a synthesized `.nicnt` candidate.
-  Future<KontaktLibraryCandidate?> _detectUnindexedKontaktLibraryFolder(
+  /// Synthesizes the root NICNT candidate for [directory] after the tree walk
+  /// established it as the library root. Never below an existing library.
+  Future<KontaktLibraryCandidate?> _synthesizeCandidate(
     Directory directory,
   ) async {
     final resolvedDirectory = await _resolveUnindexedContentDirectory(
@@ -333,8 +492,13 @@ class LibraryCandidateScanner {
     );
     if (_isFilesystemRoot(resolvedDirectory.path)) return null;
     if (await _hasMetadataFiles(resolvedDirectory)) return null;
-    if (!await _containsPlayableKontaktPatch(resolvedDirectory)) return null;
+    if (await _findOwningLibraryRoot(resolvedDirectory) != null) return null;
+    return _buildSynthesizedCandidate(resolvedDirectory);
+  }
 
+  Future<KontaktLibraryCandidate?> _buildSynthesizedCandidate(
+    Directory resolvedDirectory,
+  ) async {
     final rawFolderName = _fileName(resolvedDirectory.path);
     final strippedName = NativeAccessCatalog.stripFolderReleaseTags(
       rawFolderName,
@@ -617,6 +781,24 @@ class _ScanBudget {
 }
 
 enum _FolderKind { library, missingMetadata, notKontakt, invalidMetadata }
+
+class _PendingFolder {
+  const _PendingFolder(this.directory, {required this.isGroup});
+
+  final Directory directory;
+
+  /// True when [directory] already groups instrument folders (or has a
+  /// standard library layout) and therefore must not be merged further up.
+  final bool isGroup;
+}
+
+class _CollectResult {
+  const _CollectResult.claimed() : claimed = true, pending = const [];
+  const _CollectResult.pending(this.pending) : claimed = false;
+
+  final bool claimed;
+  final List<_PendingFolder> pending;
+}
 
 class _FolderRead {
   const _FolderRead(this.kind, {this.candidates = const []});

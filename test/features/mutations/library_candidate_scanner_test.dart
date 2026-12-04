@@ -233,6 +233,157 @@ void main() {
     },
   );
 
+  group('multi-instrument libraries keep a single root NICNT', () {
+    Future<Directory> tempRoot(String prefix) async {
+      final root = await Directory.systemTemp.createTemp(prefix);
+      addTearDown(() => root.delete(recursive: true));
+      return root;
+    }
+
+    Future<void> instrumentFolder(String path, String patch) async {
+      await Directory(path).create(recursive: true);
+      await File('$path/$patch.nki').writeAsString('patch');
+    }
+
+    test('never descends into a library that has a root NICNT', () async {
+      final root = await tempRoot('klm-multi-root-');
+      final library = '${root.path}/Studio Kit Builder';
+      await Directory(library).create();
+      await File('$library/Studio Kit Builder.nicnt').writeAsString(
+        _productHints(name: 'Studio Kit', regKey: 'Studio Kit', snpid: 'v01'),
+      );
+      await instrumentFolder('$library/Kit Rock', 'Rock');
+      await instrumentFolder('$library/Kit Jazz', 'Jazz');
+
+      final result = await scanner.scanDirectories([root.path]);
+
+      expect(result.candidates, hasLength(1));
+      expect(result.candidates.single.metadata.name, 'Studio Kit');
+      expect(result.candidates.single.synthesizedNicnt, isFalse);
+      expect(
+        result.candidates.single.metadataPath,
+        endsWith('Studio Kit Builder.nicnt'),
+      );
+    });
+
+    test('an unreadable root NICNT still blocks nested NICNTs', () async {
+      final root = await tempRoot('klm-multi-invalid-');
+      final library = '${root.path}/Broken Lib';
+      await Directory(library).create();
+      await File('$library/Broken Lib.nicnt').writeAsString('not metadata');
+      await instrumentFolder('$library/Kit A', 'A');
+      await instrumentFolder('$library/Kit B', 'B');
+
+      await expectLater(
+        scanner.scanDirectories([root.path]),
+        throwsA(isA<LibraryCandidateException>()),
+      );
+    });
+
+    test(
+      'selecting an instrument folder resolves to the library root',
+      () async {
+        final root = await tempRoot('klm-multi-pick-');
+        await File('${root.path}/Root.nicnt').writeAsString(
+          _productHints(name: 'Root Lib', regKey: 'Root Lib', snpid: 'v02'),
+        );
+        await instrumentFolder('${root.path}/Kit A', 'A');
+
+        final batch = await scanner.scanDirectories(['${root.path}/Kit A']);
+        expect(batch.candidates.single.metadata.name, 'Root Lib');
+        expect(batch.candidates.single.synthesizedNicnt, isFalse);
+
+        final single = await scanner.scanDirectory('${root.path}/Kit A');
+        expect(single.single.metadata.name, 'Root Lib');
+        expect(single.single.metadataPath, endsWith('Root.nicnt'));
+      },
+    );
+
+    test(
+      'a library without NICNT gets one root NICNT for all instruments',
+      () async {
+        final root = await tempRoot('klm-multi-synth-');
+        final library = '${root.path}/Drum Kits';
+        await Directory('$library/Samples').create(recursive: true);
+        await instrumentFolder('$library/Kit A', 'A');
+        await instrumentFolder('$library/Kit B', 'B');
+
+        final result = await scanner.scanDirectories([root.path]);
+
+        expect(result.candidates, hasLength(1));
+        final candidate = result.candidates.single;
+        expect(candidate.synthesizedNicnt, isTrue);
+        expect(candidate.metadata.name, 'Drum Kits');
+        expect(
+          candidate.metadataPath,
+          '${await Directory(library).resolveSymbolicLinks()}'
+          '${Platform.pathSeparator}Drum Kits.nicnt',
+        );
+      },
+    );
+
+    test('groups bare instrument folders next to real libraries', () async {
+      final root = await tempRoot('klm-multi-group-');
+      final existing = '${root.path}/Existing';
+      await Directory(existing).create();
+      await File('$existing/Existing.nicnt').writeAsString(
+        _productHints(name: 'Existing', regKey: 'Existing', snpid: 'v03'),
+      );
+      await instrumentFolder('${root.path}/Orchestra/Strings', 'Violins');
+      await instrumentFolder('${root.path}/Orchestra/Brass', 'Horns');
+
+      final result = await scanner.scanDirectories([root.path]);
+
+      expect(result.candidates.map((c) => c.metadata.name).toSet(), {
+        'Existing',
+        'Orchestra',
+      });
+      expect(
+        result.candidates.where((c) => c.synthesizedNicnt).single.contentPath,
+        await Directory('${root.path}/Orchestra').resolveSymbolicLinks(),
+      );
+    });
+
+    test(
+      'scanDirectory on a NICNT-less library returns one root candidate',
+      () async {
+        final root = await tempRoot('klm-multi-single-');
+        await instrumentFolder('${root.path}/Kit A', 'A');
+        await instrumentFolder('${root.path}/Kit B', 'B');
+
+        final candidates = await scanner.scanDirectory(root.path);
+
+        expect(candidates, hasLength(1));
+        expect(
+          candidates.single.contentPath,
+          await root.resolveSymbolicLinks(),
+        );
+      },
+    );
+
+    test(
+      'separate standard libraries in a vendor folder stay separate',
+      () async {
+        final root = await tempRoot('klm-multi-vendor-');
+        await instrumentFolder(
+          '${root.path}/Vendor/Lib One/Instruments',
+          'One',
+        );
+        await instrumentFolder(
+          '${root.path}/Vendor/Lib Two/Instruments',
+          'Two',
+        );
+
+        final result = await scanner.scanDirectories([root.path]);
+
+        expect(result.candidates.map((c) => c.metadata.name).toSet(), {
+          'Lib One',
+          'Lib Two',
+        });
+      },
+    );
+  });
+
   test('scanDirectories returns empty when the picker is cancelled', () async {
     final result = await scanner.scanDirectories(const []);
     expect(result.candidates, isEmpty);
