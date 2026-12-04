@@ -373,6 +373,11 @@ void main() {
           '${root.path}/Vendor/Lib Two/Instruments',
           'Two',
         );
+        // Complete products carry root markers (wallpaper, Resources, docs).
+        await File(
+          '${root.path}/Vendor/Lib One/wallpaper.png',
+        ).writeAsBytes([0]);
+        await Directory('${root.path}/Vendor/Lib Two/Resources').create();
 
         final result = await scanner.scanDirectories([root.path]);
 
@@ -382,6 +387,68 @@ void main() {
         });
       },
     );
+
+    // Sonart Audio: three libraries, each with several instrument folders
+    // laid out in the ways vendors ship them. Exactly one NICNT per library.
+    for (final layout in const ['shared', 'own', 'nested', 'bare']) {
+      test('vendor with three multi-instrument libraries ($layout)', () async {
+        final root = await tempRoot('klm-sonart-$layout-');
+        final other = '${root.path}/Other';
+        await Directory(other).create();
+        await File('$other/Other.nicnt').writeAsString(
+          _productHints(name: 'Other', regKey: 'Other', snpid: 'v09'),
+        );
+        for (final lib in const ['Lib 1', 'Lib 2', 'Lib 3']) {
+          final library = '${root.path}/Sonart Audio/$lib';
+          for (final inst in const ['Inst 1', 'Inst 2']) {
+            final folder = '$library/$inst';
+            switch (layout) {
+              case 'shared':
+                await instrumentFolder(folder, inst);
+                await Directory('$library/Samples').create(recursive: true);
+              case 'own':
+                await instrumentFolder(folder, inst);
+                await Directory('$folder/Samples').create();
+              case 'nested':
+                await instrumentFolder('$folder/Instruments', inst);
+                await Directory('$folder/Samples').create();
+              case 'bare':
+                await instrumentFolder(folder, inst);
+            }
+          }
+        }
+
+        for (final pick in [root.path, '${root.path}/Sonart Audio']) {
+          final result = await scanner.scanDirectories([pick]);
+          final synthesized = result.candidates
+              .where((c) => c.synthesizedNicnt)
+              .toList();
+          expect(synthesized.map((c) => c.metadata.name).toSet(), {
+            'Lib 1',
+            'Lib 2',
+            'Lib 3',
+          });
+          for (final candidate in synthesized) {
+            expect(
+              File(candidate.metadataPath).parent.path,
+              candidate.contentPath,
+            );
+            expect(
+              candidate.contentPath,
+              endsWith(
+                'Sonart Audio${Platform.pathSeparator}'
+                '${candidate.metadata.name}',
+              ),
+            );
+          }
+        }
+
+        final single = await scanner.scanDirectory(
+          '${root.path}/Sonart Audio/Lib 2',
+        );
+        expect(single.single.metadata.name, 'Lib 2');
+      });
+    }
   });
 
   test('scanDirectories returns empty when the picker is cancelled', () async {

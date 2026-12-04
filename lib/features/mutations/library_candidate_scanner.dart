@@ -249,11 +249,14 @@ class LibraryCandidateScanner {
   /// * a folder with any `.nicnt` / `*_info.nkx` is a product root — its
   ///   subfolders are never searched, even when the metadata is unreadable,
   ///   so no NICNT is ever created inside an existing library;
-  /// * a folder with a standard library layout (own Samples/Data/Resources or
-  ///   an Instruments-style subfolder) next to patches is a root itself;
-  /// * a bare folder holding only patches is an instrument folder; two or more
-  ///   sibling instrument folders are grouped under their common parent, which
-  ///   receives the single root NICNT.
+  /// * a folder with patches is an instrument folder — even when it has its
+  ///   own Samples or Instruments/Samples layout;
+  /// * two or more sibling instrument folders, or instrument folders next to a
+  ///   shared sample pool, form one library at their common parent, which
+  ///   receives the single root NICNT;
+  /// * a folder above several such libraries is a vendor/collection folder
+  ///   and each library keeps its own root NICNT;
+  /// * a lone instrument folder is a library of its own.
   Future<_CollectResult> _collectLibraries(
     Directory directory, {
     required int depth,
@@ -310,30 +313,55 @@ class LibraryCandidateScanner {
 
     if (!claimedBelow) {
       final ownPatches = await _containsPlayableKontaktPatch(directory);
-      final standardLayout =
-          await _hasOwnSampleContent(directory) ||
-          await _hasInstrumentContainer(directory);
-      final onlyInstrumentFolders =
-          pending.isNotEmpty && pending.every((item) => !item.isGroup);
-      // Library root with its instruments in subfolders (or directly here).
-      if (standardLayout && (ownPatches || onlyInstrumentFolders)) {
-        final synthesized = await _synthesizeCandidate(directory);
-        if (synthesized != null) {
-          candidates.add(synthesized);
-          return const _CollectResult.claimed();
+      final ownSamples = await _hasOwnSampleContent(directory);
+      final hasContainer = await _hasInstrumentContainer(directory);
+      final instruments = pending.where((item) => !item.isGroup).toList();
+      final libraries = pending.where((item) => item.isGroup).toList();
+
+      if (libraries.isEmpty) {
+        // Root with its own sample pool next to instrument folders.
+        if ((ownSamples || hasContainer) && instruments.isNotEmpty) {
+          final synthesized = await _synthesizeCandidate(directory);
+          if (synthesized != null) {
+            candidates.add(synthesized);
+            return const _CollectResult.claimed();
+          }
         }
+        // Two or more instrument folders (each may carry its own Samples or
+        // Instruments/Samples layout) form one library at this folder.
+        if (instruments.length > 1 || (instruments.isNotEmpty && ownPatches)) {
+          return _CollectResult.pending([
+            _PendingFolder(directory, isGroup: true),
+          ]);
+        }
+        // Product-root markers (wallpaper, resource container, docs, data)
+        // identify a complete library that is never merged into its parent.
+        if (instruments.isEmpty &&
+            ownPatches &&
+            await _hasProductRootMarkers(directory)) {
+          final synthesized = await _synthesizeCandidate(directory);
+          if (synthesized != null) {
+            candidates.add(synthesized);
+            return const _CollectResult.claimed();
+          }
+        }
+        // A folder with its own patches is an instrument folder until the
+        // walk sees whether it stands alone or next to sibling instruments.
+        if (instruments.isEmpty && ownPatches) {
+          return _CollectResult.pending([
+            _PendingFolder(directory, isGroup: false),
+          ]);
+        }
+        return _CollectResult.pending(pending);
       }
-      if (pending.isEmpty && ownPatches) {
-        return _CollectResult.pending([
-          _PendingFolder(directory, isGroup: standardLayout),
-        ]);
+
+      // Library groups below: this is a vendor/collection folder. Each group
+      // and each lone instrument folder becomes its own library.
+      for (final item in pending) {
+        final synthesized = await _synthesizeCandidate(item.directory);
+        if (synthesized != null) candidates.add(synthesized);
       }
-      if (onlyInstrumentFolders && (pending.length > 1 || ownPatches)) {
-        return _CollectResult.pending([
-          _PendingFolder(directory, isGroup: true),
-        ]);
-      }
-      return _CollectResult.pending(pending);
+      return const _CollectResult.claimed();
     }
 
     // Siblings are real libraries, so this folder is a vendor/collection
@@ -387,6 +415,34 @@ class LibraryCandidateScanner {
             (name.endsWith('.nkx') && !name.endsWith('_info.nkx'))) {
           return true;
         }
+      }
+    } on FileSystemException {
+      return false;
+    }
+    return false;
+  }
+
+  Future<bool> _hasProductRootMarkers(Directory directory) async {
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        final name = _fileName(entity.path).toLowerCase();
+        if (name.startsWith('._')) continue;
+        if (entity is Directory) {
+          if (const {
+            'resources',
+            'resource',
+            'data',
+            'documentation',
+            'docs',
+            'manual',
+            'manuals',
+            'snapshots',
+          }.contains(name)) {
+            return true;
+          }
+          continue;
+        }
+        if (name == 'wallpaper.png' || name.endsWith('.nkr')) return true;
       }
     } on FileSystemException {
       return false;
@@ -787,8 +843,8 @@ class _PendingFolder {
 
   final Directory directory;
 
-  /// True when [directory] already groups instrument folders (or has a
-  /// standard library layout) and therefore must not be merged further up.
+  /// True when [directory] already groups instrument folders and therefore
+  /// must not be merged further up.
   final bool isGroup;
 }
 
