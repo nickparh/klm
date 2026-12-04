@@ -73,7 +73,8 @@ void main() {
         expect(candidate.synthesizedNicnt, synthesized);
         final libraryFolder = File(candidate.metadataPath).parent;
         expect(libraryFolder.parent.path, endsWith('Sonart Audio'));
-        expect(roots, contains(libraryFolder.path.split('/').last));
+        final folderName = libraryFolder.path.split(RegExp(r'[\\/]')).last;
+        expect(roots, contains(folderName));
         expect(candidate.contentPath, libraryFolder.resolveSymbolicLinksSync());
       }
     }
