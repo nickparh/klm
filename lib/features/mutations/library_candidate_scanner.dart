@@ -26,6 +26,15 @@ class LibraryCandidateException implements Exception {
   String toString() => message;
 }
 
+/// The folder is an instrument folder of the library rooted at [ownerPath];
+/// that root NICNT is responsible for it.
+class LibraryInsideAnotherLibrary extends LibraryCandidateException {
+  LibraryInsideAnotherLibrary(this.ownerPath)
+    : super('The folder belongs to the library at $ownerPath.');
+
+  final String ownerPath;
+}
+
 class LibraryCandidateScanner {
   const LibraryCandidateScanner() : _parser = const ProductHintsParser();
 
@@ -166,20 +175,11 @@ class LibraryCandidateScanner {
         );
       case _FolderKind.missingMetadata:
         // Instrument folder of an existing library: the root NICNT owns it.
+        // Never create a nested NICNT here and never hand out the root's
+        // identity for this folder (callers may rewrite it).
         final owner = await _findOwningLibraryRoot(directory);
         if (owner != null) {
-          final ownerOutcome = await _readLibraryFolder(owner);
-          if (ownerOutcome.kind == _FolderKind.library) {
-            return SnpidAligner.alignCandidates(
-              ownerOutcome.candidates,
-              catalog: catalog,
-              existingLibraries: existingLibraries,
-              parser: _parser,
-            );
-          }
-          throw const LibraryCandidateException(
-            'The selected folder does not contain valid Kontakt library metadata.',
-          );
+          throw LibraryInsideAnotherLibrary(owner.path);
         }
         // Library without NICNT: one root candidate for the whole folder,
         // including instruments kept in subfolders.
@@ -225,7 +225,7 @@ class LibraryCandidateScanner {
     // A folder picked inside an existing library (e.g. one of its instrument
     // folders) belongs to that library: its root NICNT describes every
     // instrument, so the root is added instead of a new nested library.
-    if (depth == 0 && !await _hasMetadataFiles(directory)) {
+    if (depth == 0) {
       final owner = await _findOwningLibraryRoot(directory);
       if (owner != null) directory = owner;
     }
@@ -320,7 +320,10 @@ class LibraryCandidateScanner {
 
       if (libraries.isEmpty) {
         // Root with its own sample pool next to instrument folders.
-        if ((ownSamples || hasContainer) && instruments.isNotEmpty) {
+        if ((ownSamples ||
+                hasContainer ||
+                await _hasRootProductFile(directory)) &&
+            instruments.isNotEmpty) {
           final synthesized = await _synthesizeCandidate(directory);
           if (synthesized != null) {
             candidates.add(synthesized);
@@ -339,11 +342,9 @@ class LibraryCandidateScanner {
         if (instruments.isEmpty &&
             ownPatches &&
             await _hasProductRootMarkers(directory)) {
-          final synthesized = await _synthesizeCandidate(directory);
-          if (synthesized != null) {
-            candidates.add(synthesized);
-            return const _CollectResult.claimed();
-          }
+          return _CollectResult.pending([
+            _PendingFolder(directory, isGroup: true, isProduct: true),
+          ]);
         }
         // A folder with its own patches is an instrument folder until the
         // walk sees whether it stands alone or next to sibling instruments.
@@ -355,13 +356,31 @@ class LibraryCandidateScanner {
         return _CollectResult.pending(pending);
       }
 
-      // Library groups below: this is a vendor/collection folder. Each group
-      // and each lone instrument folder becomes its own library.
-      for (final item in pending) {
-        final synthesized = await _synthesizeCandidate(item.directory);
-        if (synthesized != null) candidates.add(synthesized);
+      // Loose instrument folders next to grouped ones (e.g. Brass/Trumpet next
+      // to Brass/Saxophone/{Alto,Tenor}) belong to one library at this level;
+      // a vendor folder does not hold loose instrument folders.
+      if (instruments.isNotEmpty &&
+          libraries.every((item) => !item.isProduct)) {
+        return _CollectResult.pending([
+          _PendingFolder(directory, isGroup: true),
+        ]);
       }
-      return const _CollectResult.claimed();
+
+      // A folder that carries the product wallpaper or resource container at
+      // its own root is the library: everything below is its instruments.
+      if (await _hasRootProductFile(directory)) {
+        final synthesized = await _synthesizeCandidate(directory);
+        if (synthesized != null) {
+          candidates.add(synthesized);
+          return const _CollectResult.claimed();
+        }
+      }
+
+      // Library groups below and no product root here: keep them pending so
+      // an ancestor carrying the product wallpaper can still claim them; a
+      // vendor/collection folder (or the selection itself) makes each one a
+      // library of its own.
+      return _CollectResult.pending(pending);
     }
 
     // Siblings are real libraries, so this folder is a vendor/collection
@@ -373,19 +392,21 @@ class LibraryCandidateScanner {
     return const _CollectResult.claimed();
   }
 
-  /// Returns the nearest ancestor (up to four levels) that holds library
-  /// metadata, so instrument folders resolve to their library root.
+  /// Returns the outermost ancestor (up to four levels) that holds library
+  /// metadata, so instrument folders — including ones that carry a stray
+  /// nested NICNT — resolve to the library root whose NICNT owns them.
   Future<Directory?> _findOwningLibraryRoot(Directory directory) async {
+    Directory? owner;
     var current = directory;
     for (var level = 0; level < 4; level++) {
       final parent = current.parent;
       if (parent.path == current.path || _isFilesystemRoot(parent.path)) {
-        return null;
+        break;
       }
-      if (await _hasMetadataFiles(parent)) return parent;
+      if (await _hasMetadataFiles(parent)) owner = parent;
       current = parent;
     }
-    return null;
+    return owner;
   }
 
   Future<bool> _hasOwnSampleContent(Directory directory) async {
@@ -415,6 +436,19 @@ class LibraryCandidateScanner {
             (name.endsWith('.nkx') && !name.endsWith('_info.nkx'))) {
           return true;
         }
+      }
+    } on FileSystemException {
+      return false;
+    }
+    return false;
+  }
+
+  Future<bool> _hasRootProductFile(Directory directory) async {
+    try {
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = _fileName(entity.path).toLowerCase();
+        if (name == 'wallpaper.png' || name.endsWith('.nkr')) return true;
       }
     } on FileSystemException {
       return false;
@@ -495,12 +529,30 @@ class LibraryCandidateScanner {
       ).toLowerCase().compareTo(_fileName(b.path).toLowerCase()),
     );
 
-    final files = nicnt.isNotEmpty ? nicnt : infoContainers;
-    if (files.isEmpty) {
+    if (nicnt.isEmpty && infoContainers.isEmpty) {
       return const _FolderRead(_FolderKind.missingMetadata);
     }
 
     final contentPath = await _resolveContentPath(directory);
+    final primary = await _readMetadataFiles(
+      nicnt.isNotEmpty ? nicnt : infoContainers,
+      contentPath,
+    );
+    if (primary.kind == _FolderKind.library ||
+        nicnt.isEmpty ||
+        infoContainers.isEmpty) {
+      return primary;
+    }
+    // Unreadable NICNT next to a *_info.nkx: the info container describes the
+    // same product, so the library root is still recognised.
+    final fallback = await _readMetadataFiles(infoContainers, contentPath);
+    return fallback.kind == _FolderKind.library ? fallback : primary;
+  }
+
+  Future<_FolderRead> _readMetadataFiles(
+    List<File> files,
+    String contentPath,
+  ) async {
     final candidates = <KontaktLibraryCandidate>[];
     var parseFailed = false;
     for (final file in files) {
@@ -839,9 +891,17 @@ class _ScanBudget {
 enum _FolderKind { library, missingMetadata, notKontakt, invalidMetadata }
 
 class _PendingFolder {
-  const _PendingFolder(this.directory, {required this.isGroup});
+  const _PendingFolder(
+    this.directory, {
+    required this.isGroup,
+    this.isProduct = false,
+  });
 
   final Directory directory;
+
+  /// True when [directory] carries product-root markers (docs, resources,
+  /// wallpaper) and is therefore a complete library on its own.
+  final bool isProduct;
 
   /// True when [directory] already groups instrument folders and therefore
   /// must not be merged further up.

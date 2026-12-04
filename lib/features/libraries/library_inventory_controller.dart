@@ -592,6 +592,7 @@ class LibraryInventoryController extends ChangeNotifier {
       for (final library in targets) {
         final contentPath = library.contentPath!.trim();
         KontaktLibraryCandidate? candidate;
+        var insideAnotherLibrary = false;
         try {
           final scanned = await platform.scanLibraryCandidatesAt(contentPath);
           if (scanned.isNotEmpty) {
@@ -600,9 +601,14 @@ class LibraryInventoryController extends ChangeNotifier {
               orElse: () => scanned.first,
             );
           }
+        } on LibraryInsideAnotherLibrary {
+          insideAnotherLibrary = true;
         } on LibraryCandidateException {
           candidate = null;
         }
+        // The folder is an instrument folder of another library whose root
+        // NICNT owns it: never synthesize a nested NICNT for it.
+        if (insideAnotherLibrary) continue;
 
         final safeName = ProductHintsParser.sanitizeSafeComponent(library.name);
         final safeRegKey = ProductHintsParser.sanitizeSafeComponent(

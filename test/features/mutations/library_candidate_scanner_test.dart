@@ -293,9 +293,10 @@ void main() {
         expect(batch.candidates.single.metadata.name, 'Root Lib');
         expect(batch.candidates.single.synthesizedNicnt, isFalse);
 
-        final single = await scanner.scanDirectory('${root.path}/Kit A');
-        expect(single.single.metadata.name, 'Root Lib');
-        expect(single.single.metadataPath, endsWith('Root.nicnt'));
+        await expectLater(
+          scanner.scanDirectory('${root.path}/Kit A'),
+          throwsA(isA<LibraryInsideAnotherLibrary>()),
+        );
       },
     );
 
