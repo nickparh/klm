@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart' as pffi;
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
 
 /// Reads, patches, and generates Native Instruments `.nicnt` monolith
@@ -177,9 +179,7 @@ class NicntContainer {
       expectedToc1Offset: 0,
     );
     if (data.length < xmlOffset || !_startsWithMagic(data)) return notContainer;
-    final declared = ByteData.sublistView(
-      data,
-    ).getUint32(0x90, Endian.little);
+    final declared = ByteData.sublistView(data).getUint32(0x90, Endian.little);
     final expectedMtd2 = declared + 0x100;
     final expectedToc1 = declared + 0x220;
     final mtd = ascii.encode(mtdMagic);
@@ -210,7 +210,8 @@ class NicntContainer {
     // run before the next marker. These load in Kontakt and must never be
     // flagged (observed in working Carousel/HurdyGurdy containers).
     final alternativeConsistent = _hasConsistentTrailerChain(data, markers);
-    final anomalous = markers.isNotEmpty && !canonicalStart && !alternativeConsistent;
+    final anomalous =
+        markers.isNotEmpty && !canonicalStart && !alternativeConsistent;
     return NicntTrailerInspection(
       isContainer: true,
       anomalous: anomalous,
@@ -347,7 +348,7 @@ class NicntContainer {
         productHintsXml: candidate.productHintsXml,
         wallpaperPngBytes: wallpaper,
       );
-      await _writeAtomicIgnoreReadOnly(targetFile, monolith);
+      await replaceFileAtomically(targetFile, monolith);
       return;
     }
 
@@ -373,7 +374,14 @@ class NicntContainer {
             'The patched NICNT no longer contains a readable ProductHints extent; the file was not changed.',
           );
         }
-        await _writeAtomicIgnoreReadOnly(nicntFile, patched);
+        // Keep the vendor's original next to the library before KLM changes
+        // its identity fields. An existing backup is never overwritten so the
+        // oldest (original) bytes survive repeated runs.
+        final backup = File('${nicntFile.path}.klm-backup');
+        if (!await backup.exists()) {
+          await backup.writeAsBytes(original, flush: true);
+        }
+        await replaceFileAtomically(nicntFile, patched);
       } on FileSystemException {
         rethrow;
       }
@@ -402,7 +410,10 @@ class NicntContainer {
     return null;
   }
 
-  static Future<void> _writeAtomicIgnoreReadOnly(
+  /// Writes [bytes] to [target] atomically: temp file + rename, with
+  /// the Windows read-only attribute cleared on the target first so
+  /// replacing an existing protected file never fails with errno 5.
+  static Future<void> replaceFileAtomically(
     File target,
     Uint8List bytes,
   ) async {
@@ -413,14 +424,68 @@ class NicntContainer {
     );
     try {
       await temp.writeAsBytes(bytes, flush: true);
+      // Renaming over an existing file fails with ERROR_ACCESS_DENIED (errno
+      // 5) when the target carries the DOS read-only attribute, which is
+      // common for library folders copied from archives or disc images. The
+      // content is being replaced anyway, so the stale protection is cleared
+      // instead of failing the whole operation.
+      if (Platform.isWindows && await target.exists()) {
+        _clearWindowsReadOnlyAttribute(target.path);
+      }
       await temp.rename(target.path);
-    } on FileSystemException {
+    } on FileSystemException catch (error) {
       try {
         if (await temp.exists()) await temp.delete();
       } on FileSystemException {
         // Best-effort cleanup.
       }
-      rethrow;
+      throw FormatException(
+        'The NICNT could not be written: ${target.path}. Close Kontakt and '
+        'any DAW, make sure the file is not open in another program, and '
+        'check that it is not read-only. Nothing else was changed. '
+        '(${error.osError?.errorCode ?? '?'})',
+      );
+    }
+  }
+
+  /// Clears the FILE_ATTRIBUTE_READONLY bit so the atomic rename can replace
+  /// the file. Best effort: if the attribute cannot be changed the rename's
+  /// own error surfaces with the full context.
+  static void _clearWindowsReadOnlyAttribute(String path) {
+    ffi.DynamicLibrary? kernel32;
+    ffi.Pointer<ffi.Uint16>? buffer;
+    try {
+      kernel32 = ffi.DynamicLibrary.open('kernel32.dll');
+      const invalidAttributes = 0xFFFFFFFF;
+      const readOnly = 0x0001;
+      final getAttributes = kernel32
+          .lookupFunction<
+            ffi.Int32 Function(ffi.Pointer<ffi.Uint16>),
+            int Function(ffi.Pointer<ffi.Uint16>)
+          >('GetFileAttributesW');
+      final setAttributes = kernel32
+          .lookupFunction<
+            ffi.Int32 Function(ffi.Pointer<ffi.Uint16>, ffi.Uint32),
+            int Function(ffi.Pointer<ffi.Uint16>, int)
+          >('SetFileAttributesW');
+      buffer = pffi.calloc<ffi.Uint16>(path.length + 1);
+      final units = path.codeUnits;
+      final view = buffer.asTypedList(units.length + 1);
+      for (var i = 0; i < units.length; i++) {
+        view[i] = units[i];
+      }
+      view[units.length] = 0;
+      final attributes = getAttributes(buffer);
+      if (attributes == invalidAttributes || attributes & readOnly == 0) {
+        return;
+      }
+      setAttributes(buffer, attributes & ~readOnly);
+    } catch (_) {
+      // Best effort only; the rename reports the real error if it still
+      // cannot replace the target.
+    } finally {
+      if (buffer != null) pffi.calloc.free(buffer);
+      // kernel32 is never unloaded; the OS keeps it alive for the process.
     }
   }
 
@@ -598,7 +663,7 @@ class NicntTrailerInspection {
       return markerOffsets.isEmpty
           ? 'No binary trailer markers; header-only container.'
           : 'Trailer markers match the canonical layout: '
-              '${markerOffsets.map((o) => '0x${o.toRadixString(16)}').join(', ')}.';
+                '${markerOffsets.map((o) => '0x${o.toRadixString(16)}').join(', ')}.';
     }
     return 'Trailer markers at '
         '${markerOffsets.map((o) => '0x${o.toRadixString(16)}').join(', ')} '

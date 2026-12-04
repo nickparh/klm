@@ -690,7 +690,9 @@ class LibraryInventoryController extends ChangeNotifier {
       await _ensureHelperEnabled();
       final creator = platform;
       if (creator is! KontaktXmlCreator) {
-        throw UnsupportedError('XML creation is not supported on this platform.');
+        throw UnsupportedError(
+          'XML creation is not supported on this platform.',
+        );
       }
       await (creator as KontaktXmlCreator).createMissingServiceXml(library);
       _log('library_repaired', library.name);
@@ -782,6 +784,14 @@ class LibraryInventoryController extends ChangeNotifier {
       _log('mutation_error', error.toString(), isError: true);
       mutationInProgress = false;
       notifyListeners();
+      // Part of a batch may have been registered; show it immediately.
+      if (error is LibraryBatchPartialFailure && error.added > 0) {
+        try {
+          await refresh();
+        } catch (_) {
+          // The original error is more useful to the user.
+        }
+      }
       rethrow;
     }
   }

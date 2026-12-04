@@ -198,9 +198,7 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final root = await Directory.systemTemp.createTemp(
-        'klm-db-bad-payload-',
-      );
+      final root = await Directory.systemTemp.createTemp('klm-db-bad-payload-');
       addTearDown(() => root.delete(recursive: true));
       final service = await Directory('${root.path}/service').create();
       final installed = await Directory('${root.path}/installed').create();
@@ -229,8 +227,9 @@ void main() {
         snapshot.diagnostics.map((d) => d.code),
         contains('kontakt8_db_unavailable'),
       );
-      final unavailable = snapshot.diagnostics
-          .firstWhere((d) => d.code == 'kontakt8_db_unavailable');
+      final unavailable = snapshot.diagnostics.firstWhere(
+        (d) => d.code == 'kontakt8_db_unavailable',
+      );
       expect(unavailable.detail, contains('Unexpected database payload'));
       expect(
         snapshot.libraries.single.issues.map((i) => i.code),
@@ -391,68 +390,65 @@ void main() {
     },
   );
 
-  test(
-    'NICNT trailer rebuild refuses to run while Kontakt is open',
-    () async {
-      const channel = MethodChannel(
-        'com.juanayala.kontaktLibraryManager/windows_registry',
-      );
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final root = await Directory.systemTemp.createTemp('klm-nicnt-lock-');
-      addTearDown(() => root.delete(recursive: true));
-      final service = await Directory('${root.path}/service').create();
-      final installed = await Directory('${root.path}/installed').create();
-      final content = await Directory('${root.path}/Sultan Drums').create();
-      const hintsXml =
-          '<ProductHints><Product><Name>Sultan Drums</Name>'
-          '<RegKey>Sultan Drums</RegKey><SNPID>P65</SNPID>'
-          '<Type>Content</Type></Product></ProductHints>';
-      final full = NicntContainer.buildMonolith(productHintsXml: hintsXml);
-      final soundinfos = utf8.encode(
-        '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\r\n'
-        '<soundinfos version="110">\r\n  <all/>\r\n</soundinfos>\r\n',
-      );
-      final degraded = Uint8List(0x7d876 + soundinfos.length);
-      degraded.setRange(0, 0x7d100, full);
-      degraded.setRange(0x7d876, 0x7d876 + soundinfos.length, soundinfos);
-      final mtd = ascii.encode(NicntContainer.mtdMagic);
-      degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
-      await File(
-        '${content.path}/Sultan Drums .nicnt',
-      ).writeAsBytes(degraded, flush: true);
+  test('NICNT trailer rebuild refuses to run while Kontakt is open', () async {
+    const channel = MethodChannel(
+      'com.juanayala.kontaktLibraryManager/windows_registry',
+    );
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final root = await Directory.systemTemp.createTemp('klm-nicnt-lock-');
+    addTearDown(() => root.delete(recursive: true));
+    final service = await Directory('${root.path}/service').create();
+    final installed = await Directory('${root.path}/installed').create();
+    final content = await Directory('${root.path}/Sultan Drums').create();
+    const hintsXml =
+        '<ProductHints><Product><Name>Sultan Drums</Name>'
+        '<RegKey>Sultan Drums</RegKey><SNPID>P65</SNPID>'
+        '<Type>Content</Type></Product></ProductHints>';
+    final full = NicntContainer.buildMonolith(productHintsXml: hintsXml);
+    final soundinfos = utf8.encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\r\n'
+      '<soundinfos version="110">\r\n  <all/>\r\n</soundinfos>\r\n',
+    );
+    final degraded = Uint8List(0x7d876 + soundinfos.length);
+    degraded.setRange(0, 0x7d100, full);
+    degraded.setRange(0x7d876, 0x7d876 + soundinfos.length, soundinfos);
+    final mtd = ascii.encode(NicntContainer.mtdMagic);
+    degraded.setRange(0x7d04a, 0x7d04a + mtd.length, mtd);
+    await File(
+      '${content.path}/Sultan Drums .nicnt',
+    ).writeAsBytes(degraded, flush: true);
 
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'isKontaktRunning') return true;
-        return <Map<String, Object?>>[];
-      });
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'isKontaktRunning') return true;
+      return <Map<String, Object?>>[];
+    });
 
-      final platform = WindowsKontaktPlatform(
-        serviceCenterPath: service.path,
-        installedProductsPath: installed.path,
-      );
-      await expectLater(
-        platform.rebuildNicntTrailer(
-          KontaktLibrary(
-            id: 'sultan',
-            name: 'Sultan Drums',
-            regKey: 'Sultan Drums',
-            snpid: 'P65',
-            contentPath: content.path,
-            sources: const {RegistrationSource.windowsRegistry},
-          ),
+    final platform = WindowsKontaktPlatform(
+      serviceCenterPath: service.path,
+      installedProductsPath: installed.path,
+    );
+    await expectLater(
+      platform.rebuildNicntTrailer(
+        KontaktLibrary(
+          id: 'sultan',
+          name: 'Sultan Drums',
+          regKey: 'Sultan Drums',
+          snpid: 'P65',
+          contentPath: content.path,
+          sources: const {RegistrationSource.windowsRegistry},
         ),
-        throwsA(
-          isA<PlatformException>().having(
-            (error) => error.code,
-            'code',
-            'kontakt_running',
-          ),
+      ),
+      throwsA(
+        isA<PlatformException>().having(
+          (error) => error.code,
+          'code',
+          'kontakt_running',
         ),
-      );
-    },
-  );
+      ),
+    );
+  });
 
   test('Windows exposes classic library ordering', () {
     final capabilities = WindowsKontaktPlatform().capabilities;

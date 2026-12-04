@@ -223,6 +223,7 @@ class _LibraryDashboardState extends State<LibraryDashboard> {
     DashboardSection.library => _InventoryView(
       controller: widget.controller,
       actions: _LibraryActionController(widget.controller),
+      portableSupport: widget.portableSupport,
       onShowDiagnostics: () =>
           setState(() => _section = DashboardSection.diagnostics),
     ),
@@ -675,10 +676,7 @@ class _LibraryActionController {
         ) ??
         false;
     if (!confirmed || !context.mounted) return;
-    await runMutation(
-      context,
-      () => controller.rebuildNicntTrailer(library),
-    );
+    await runMutation(context, () => controller.rebuildNicntTrailer(library));
   }
 
   Future<void> repairLibrary(
@@ -1353,6 +1351,14 @@ class _LibraryActionController {
         '${context.l10n.tr('alreadyRegistered')}\n\n${error.libraryName}',
       );
     }
+    if (error is LibraryBatchPartialFailure) {
+      return _showMessage(
+        context,
+        '${context.l10n.tr('batchPartialFailureMessage').replaceAll('{added}', '${error.added}').replaceAll('{failed}', '${error.failures.length}')}'
+        '\n\n${error.failures.join('\n\n')}',
+        title: context.l10n.tr('operation_mutation_error_title'),
+      );
+    }
     if (error is PrivilegedHelperRequired) {
       final unsupported = error.status == PrivilegedHelperStatus.unsupported;
       return _showMessage(
@@ -1414,11 +1420,13 @@ class _InventoryView extends StatefulWidget {
     required this.controller,
     required this.actions,
     required this.onShowDiagnostics,
+    this.portableSupport,
   });
 
   final LibraryInventoryController controller;
   final _LibraryActionController actions;
   final VoidCallback onShowDiagnostics;
+  final WindowsPortableSupport? portableSupport;
 
   @override
   State<_InventoryView> createState() => _InventoryViewState();
@@ -1659,6 +1667,20 @@ class _InventoryViewState extends State<_InventoryView> {
     );
   }
 
+  /// An empty inventory while Kontakt Portable mode is on almost always
+  /// means KLM is reading the portable Settings.cfg instead of the regular
+  /// installation, so say so instead of implying the libraries are gone.
+  String _emptyInventoryMessage(BuildContext context, bool filtering) {
+    if (filtering) return context.l10n.tr('noMatchesMessage');
+    final portable = widget.portableSupport;
+    if (Platform.isWindows && portable != null && portable.enabled) {
+      return context.l10n
+          .tr('noLibrariesPortableMessage')
+          .replaceAll('{path}', portable.rootPath ?? '—');
+    }
+    return context.l10n.tr('noLibrariesMessage');
+  }
+
   Widget _inventoryBody(BuildContext context) {
     if (controller.state == InventoryLoadState.initial ||
         (controller.state == InventoryLoadState.loading &&
@@ -1684,9 +1706,7 @@ class _InventoryViewState extends State<_InventoryView> {
             ? Icons.search_off_rounded
             : Icons.library_music_outlined,
         title: context.l10n.tr(filtering ? 'noMatches' : 'noLibraries'),
-        message: context.l10n.tr(
-          filtering ? 'noMatchesMessage' : 'noLibrariesMessage',
-        ),
+        message: _emptyInventoryMessage(context, filtering),
       );
     }
 
@@ -1818,7 +1838,9 @@ class _InventoryViewState extends State<_InventoryView> {
           ? () => actions.createMissingXml(context, library)
           : null,
       onRebuildNicnt:
-          library.issues.any((issue) => issue.code == 'nicnt_trailer_anomaly') &&
+          library.issues.any(
+                (issue) => issue.code == 'nicnt_trailer_anomaly',
+              ) &&
               controller.platform.capabilities.platformName == 'Windows'
           ? () => actions.rebuildNicntTrailer(context, library)
           : null,
@@ -2873,7 +2895,9 @@ class _DiagnosticActionsMenu extends StatelessWidget {
               title: Text(context.l10n.tr('createMissingXmlTitle')),
             ),
           ),
-        if (library.issues.any((issue) => issue.code == 'nicnt_trailer_anomaly') &&
+        if (library.issues.any(
+              (issue) => issue.code == 'nicnt_trailer_anomaly',
+            ) &&
             actions.controller.platform.capabilities.platformName == 'Windows')
           PopupMenuItem(
             value: 'rebuildNicnt',

@@ -199,6 +199,21 @@ void main() {
         const ProductHintsParser().parseBytes(patchedLib1Bytes).snpid,
         'P65',
       );
+      // The vendor original is kept before any identity patch.
+      final backup = File('${lib1.path}/Sultan Drums.nicnt.klm-backup');
+      expect(await backup.readAsBytes(), equals(lib1OriginalNicnt));
+      // Synthesized NICNTs have no original, so no backup is written.
+      expect(
+        await File('${lib6.path}/Kemence.nicnt.klm-backup').exists(),
+        isFalse,
+      );
+
+      // A repeated patch never overwrites the original backup.
+      final sultanDrums = scan.candidates.firstWhere(
+        (c) => c.metadata.name == 'Sultan Drums',
+      );
+      await NicntContainer.materializeCandidateOnDisk(sultanDrums);
+      expect(await backup.readAsBytes(), equals(lib1OriginalNicnt));
 
       final generatedKemence = File('${lib6.path}/Kemence.nicnt');
       expect(await generatedKemence.exists(), isTrue);

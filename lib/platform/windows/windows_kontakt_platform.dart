@@ -542,7 +542,14 @@ class WindowsKontaktPlatform
   ) async {
     final checked = <KontaktLibrary>[];
     for (final library in libraries) {
-      final issue = await _nicntTrailerIssue(library);
+      LibraryIssue? issue;
+      try {
+        issue = await _nicntTrailerIssue(library);
+      } catch (_) {
+        // An inspection failure must never break the whole scan; the check
+        // is a warning layer, not the inventory itself.
+        issue = null;
+      }
       checked.add(
         issue == null
             ? library
@@ -648,12 +655,7 @@ class WindowsKontaktPlatform
       rethrow;
     }
     try {
-      final temp = File(
-        '${file.parent.path}${Platform.pathSeparator}'
-        '.klm-${DateTime.now().microsecondsSinceEpoch}.tmp',
-      );
-      await temp.writeAsBytes(sanitized, flush: true);
-      await temp.rename(file.path);
+      await NicntContainer.replaceFileAtomically(file, sanitized);
     } on FileSystemException {
       // Best-effort rollback: the backup still holds the original bytes.
       try {
@@ -795,7 +797,9 @@ class WindowsKontaktPlatform
         .length;
     final sample = rows
         .take(12)
-        .map((row) => '${row['path'] ?? '<no path>'} [${row['productId'] ?? '—'}]')
+        .map(
+          (row) => '${row['path'] ?? '<no path>'} [${row['productId'] ?? '—'}]',
+        )
         .join('; ');
     return 'Rows: ${rows.length} (without path: $withoutPath). '
         'Sample DB rows: $sample.';
@@ -1522,20 +1526,63 @@ class WindowsKontaktPlatform
       catalog: catalog,
       parser: _parser,
     );
-    if (_portableMode || aligned.length == 1) {
-      final results = <KontaktMutationResult>[];
+    if (aligned.length == 1) {
+      return [await upsertLibrary(aligned.single)];
+    }
+    // One library whose files cannot be written (read-only NICNT, locked
+    // file, restricted folder) must not block every other library of the
+    // batch. A failed candidate is skipped entirely — it is never registered
+    // with identity values its NICNT does not carry — and reported after the
+    // rest has been added.
+    final failures = <String>[];
+    final results = <KontaktMutationResult>[];
+    if (_portableMode) {
       for (final candidate in aligned) {
-        results.add(await upsertLibrary(candidate));
+        try {
+          results.add(await upsertLibrary(candidate));
+        } on Exception catch (error) {
+          failures.add(_describeBatchFailure(candidate, error));
+        }
       }
-      return results;
+    } else {
+      await _ensureKontaktClosed();
+      final prepared = <KontaktLibraryCandidate>[];
+      for (final candidate in aligned) {
+        try {
+          await NicntContainer.materializeCandidateOnDisk(candidate);
+          prepared.add(candidate);
+        } on Exception catch (error) {
+          failures.add(_describeBatchFailure(candidate, error));
+        }
+      }
+      if (prepared.isNotEmpty) {
+        results.addAll(
+          await _executeMutations(
+            prepared.map((candidate) => candidate.toUpsertRequest()).toList(),
+          ),
+        );
+      }
     }
-    await _ensureKontaktClosed();
-    for (final candidate in aligned) {
-      await NicntContainer.materializeCandidateOnDisk(candidate);
+    if (failures.isNotEmpty) {
+      throw LibraryBatchPartialFailure(
+        added: results.length,
+        failures: List<String>.unmodifiable(failures),
+      );
     }
-    return _executeMutations(
-      aligned.map((candidate) => candidate.toUpsertRequest()).toList(),
-    );
+    return results;
+  }
+
+  static String _describeBatchFailure(
+    KontaktLibraryCandidate candidate,
+    Object error,
+  ) {
+    final detail = switch (error) {
+      FormatException(:final message) => message,
+      FileSystemException(:final message, :final path, :final osError) =>
+        '$message ($path${osError == null ? '' : ', ${osError.message.trim()}'})',
+      _ => error.toString(),
+    };
+    return '${candidate.metadata.name}: $detail';
   }
 
   File get _elevatorFile => File(

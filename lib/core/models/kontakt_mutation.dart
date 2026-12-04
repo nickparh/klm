@@ -163,3 +163,19 @@ class KontaktMutationResult {
         .toList(growable: false);
   }
 }
+
+/// Raised when some libraries of a batch were added and others could not be
+/// prepared on disk. The failed libraries were not registered at all.
+class LibraryBatchPartialFailure implements Exception {
+  const LibraryBatchPartialFailure({
+    required this.added,
+    required this.failures,
+  });
+
+  final int added;
+  final List<String> failures;
+
+  @override
+  String toString() =>
+      'Added: $added. Not added: ${failures.length}.\n${failures.join('\n')}';
+}

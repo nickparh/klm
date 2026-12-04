@@ -319,6 +319,10 @@ class AppLocalizations {
       'retry': 'Retry',
       'noMatches': 'No matches found',
       'noLibraries': 'No libraries detected',
+      'batchPartialFailureMessage':
+          'Added: {added}. Not added: {failed} — their files could not be written, so they were not registered. Close Kontakt and any DAW, clear the read-only attribute on the listed NICNT files, and add them again.',
+      'noLibrariesPortableMessage':
+          'Kontakt Portable mode is on, so KLM reads only the portable installation ({path}). Libraries registered in the regular Kontakt are not shown. Turn the mode off in Settings to see them.',
       'noMatchesMessage': 'Try another search or clear the filters.',
       'noLibrariesMessage':
           'Add a library in KLM or register it in Kontakt, then refresh the inventory.',
@@ -699,6 +703,10 @@ class AppLocalizations {
       'retry': 'Reintentar',
       'noMatches': 'No hay coincidencias',
       'noLibraries': 'No se detectaron librerías',
+      'batchPartialFailureMessage':
+          'Añadidas: {added}. No añadidas: {failed}: no se pudieron escribir sus archivos, por lo que no se registraron. Cierre Kontakt y el DAW, quite el atributo de solo lectura de los NICNT indicados y vuelva a añadirlas.',
+      'noLibrariesPortableMessage':
+          'El modo Kontakt Portable está activado: KLM solo lee la instalación portátil ({path}). Las librerías registradas en el Kontakt normal no se muestran. Desactive el modo en Ajustes para verlas.',
       'noMatchesMessage': 'Prueba con otra búsqueda o elimina los filtros.',
       'noLibrariesMessage':
           'Añade una librería en KLM o regístrala en Kontakt y actualiza el inventario.',
@@ -1001,6 +1009,10 @@ class AppLocalizations {
       'retry': 'Tentar novamente',
       'noMatches': 'Nenhum resultado encontrado',
       'noLibraries': 'Nenhuma biblioteca detectada',
+      'batchPartialFailureMessage':
+          'Adicionadas: {added}. Não adicionadas: {failed}: não foi possível gravar seus arquivos, então não foram registradas. Feche o Kontakt e o DAW, remova o atributo somente leitura dos NICNT indicados e adicione-as novamente.',
+      'noLibrariesPortableMessage':
+          'O modo Kontakt Portable está ativado: o KLM lê apenas a instalação portátil ({path}). As bibliotecas registradas no Kontakt normal não são mostradas. Desative o modo em Configurações para vê-las.',
       'noMatchesMessage': 'Tente outra busca ou remova os filtros.',
       'noLibrariesMessage':
           'Adicione uma biblioteca no KLM ou registre-a no Kontakt e atualize o inventário.',
@@ -1260,6 +1272,10 @@ class AppLocalizations {
       'retry': '重试',
       'noMatches': '未找到匹配项',
       'noLibraries': '未检测到音色库',
+      'batchPartialFailureMessage':
+          '已添加：{added}。未添加：{failed}——无法写入其文件，因此未注册。请关闭 Kontakt 和宿主，取消所列 NICNT 文件的只读属性，然后重新添加。',
+      'noLibrariesPortableMessage':
+          '已启用 Kontakt Portable 模式：KLM 只读取便携版安装（{path}），常规 Kontakt 中注册的音色库不会显示。请在设置中关闭该模式以查看它们。',
       'noMatchesMessage': '请尝试其他搜索或清除筛选条件。',
       'noLibrariesMessage': '在 KLM 中添加音色库，或在 Kontakt 中注册后刷新清单。',
       'helperPendingTitle': '管理员组件不可用',
@@ -1376,9 +1392,11 @@ class AppLocalizations {
       'issue_kontakt8_db_state_4': 'Kontakt 8 显示状态 4，可能无法找到内容。数据库未更改。',
       'issue_kontakt8_db_path_mismatch': 'Kontakt 8 数据库与注册信息中的路径不同。更改前请检查。',
       'issue_kontakt8_db_no_match': 'Kontakt 8 数据库中未找到匹配项，尚未验证能否加载。',
-      'issue_nicnt_trailer_anomaly': 'NICNT 容器的二进制尾部损坏，Kontakt 可能拒绝加载该音色库。重建尾部会自动备份，且不改动元数据和授权信息。',
+      'issue_nicnt_trailer_anomaly':
+          'NICNT 容器的二进制尾部损坏，Kontakt 可能拒绝加载该音色库。重建尾部会自动备份，且不改动元数据和授权信息。',
       'rebuildNicntTitle': '重建 NICNT 尾部',
-      'rebuildNicntConfirmation': 'KLM 将把 NICNT 备份为 <文件>.nicnt.klm-backup，然后把元数据与末尾资源之间损坏的二进制尾部清零。元数据、SNPID 和授权信息不会更改。请先关闭 Kontakt 和宿主。继续吗？',
+      'rebuildNicntConfirmation':
+          'KLM 将把 NICNT 备份为 <文件>.nicnt.klm-backup，然后把元数据与末尾资源之间损坏的二进制尾部清零。元数据、SNPID 和授权信息不会更改。请先关闭 Kontakt 和宿主。继续吗？',
       'diagnostic_kontakt8_db_unmatched_all_title': '数据库比对无结果',
       'diagnostic_kontakt8_db_unmatched_all_message':
           '无法将注册信息与 Kontakt 8 数据库匹配。这并不表示音色库缺失或损坏。',
@@ -1490,6 +1508,10 @@ class AppLocalizations {
       'retry': 'Повторить',
       'noMatches': 'Ничего не найдено',
       'noLibraries': 'Библиотеки не обнаружены',
+      'batchPartialFailureMessage':
+          'Добавлено: {added}. Не добавлено: {failed} — их файлы не удалось записать, поэтому они не зарегистрированы. Закройте Kontakt и DAW, снимите атрибут «Только чтение» с указанных NICNT и добавьте их снова.',
+      'noLibrariesPortableMessage':
+          'Включён режим Kontakt Portable: KLM читает только портативную установку ({path}). Библиотеки, зарегистрированные в обычном Kontakt, не показываются. Выключите режим в настройках, чтобы их увидеть.',
       'noMatchesMessage': 'Попробуйте другой запрос или сбросьте фильтры.',
       'noLibrariesMessage':
           'Добавьте библиотеку в KLM или зарегистрируйте её в Kontakt, затем обновите список.',
