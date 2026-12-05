@@ -1,4 +1,3 @@
-- Libraries whose root folder has metadata only in *_info.nkx now get their single root NICNT when they are added (written from the same metadata; the *_info.nkx itself is not changed).
-- Bare libraries with their own Instruments and Samples folders that sit side by side in a vendor folder now each get a NICNT in their own root folder instead of one NICNT in the vendor folder.
-- A library root with a wallpaper gets its single root NICNT even when a stray NICNT was left in one of its instrument folders; instrument folders never get a NICNT of their own.
-- Already registered libraries without a NICNT in their root folder are marked with an informational hint and offer "Create root NICNT" in the actions menu. Only the new file is written: the registration, SNPID, existing files and the Kontakt database stay unchanged.
+- Kontakt 4-era libraries whose root folder has only a <Name>_info.nkc + <Name>_info.nkx pair (for example older Vir2 libraries) are no longer skipped silently: each library root gets its single root NICNT, named after the info file.
+- A readable _info.nkc/_info.nkx pair is treated as one library, so its root NICNT is now created as well.
+- "Create root NICNT" on a registered library now reads the _info.nkx of such a pair.
