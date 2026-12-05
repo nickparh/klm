@@ -3,22 +3,21 @@
   <channel>
     <title>Kontakt Library Manager - Windows</title>
     <item>
-      <title>0.3.9</title>
-      <pubDate>Sat, 05 Dec 2026 13:20:25 GMT</pubDate>
-      <sparkle:version>32</sparkle:version>
-      <sparkle:shortVersionString>0.3.9</sparkle:shortVersionString>
+      <title>0.3.10</title>
+      <pubDate>Sat, 05 Dec 2026 17:39:31 GMT</pubDate>
+      <sparkle:version>33</sparkle:version>
+      <sparkle:shortVersionString>0.3.10</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>10.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text"><![CDATA[- Libraries whose root folder has metadata only in *_info.nkx now get their single root NICNT when they are added (written from the same metadata; the *_info.nkx itself is not changed).
-- Bare libraries with their own Instruments and Samples folders that sit side by side in a vendor folder now each get a NICNT in their own root folder instead of one NICNT in the vendor folder.
-- A library root with a wallpaper gets its single root NICNT even when a stray NICNT was left in one of its instrument folders; instrument folders never get a NICNT of their own.
-- Already registered libraries without a NICNT in their root folder are marked with an informational hint and offer "Create root NICNT" in the actions menu. Only the new file is written: the registration, SNPID, existing files and the Kontakt database stay unchanged.]]></description>
+      <description sparkle:format="plain-text"><![CDATA[- Kontakt 4-era libraries whose root folder has only a <Name>_info.nkc + <Name>_info.nkx pair (for example older Vir2 libraries) are no longer skipped silently: each library root gets its single root NICNT, named after the info file.
+- A readable _info.nkc/_info.nkx pair is treated as one library, so its root NICNT is now created as well.
+- "Create root NICNT" on a registered library now reads the _info.nkx of such a pair.]]></description>
       <enclosure
-        url="https://github.com/cloinse/klm/releases/download/v0.3.9/klm-windows-v0.3.9.exe"
-        length="14161466"
+        url="https://github.com/cloinse/klm/releases/download/v0.3.10/klm-windows-v0.3.10.exe"
+        length="14163159"
         type="application/octet-stream"
         sparkle:os="windows-x64"
         sparkle:installerArguments="/SILENT /SP- /NOICONS /NORESTART"
-        sparkle:edSignature="Z3khxvvLZRhKIrs3FvJWjaBrjpxDwejdNIylgWp7zcpoEyHmCSgrK7dJV8Qhp7FilDejQubXm7xdQlpacesrAw=="
+        sparkle:edSignature="jutJTiQ4yZDPHxpdawbkDCiiHkvRR0ZOZr/PLWxlQlhCtDvl8YEcDTV/JNPS5hIMqDZV1x3ljmYZnHbShbLlDg=="
       />
     </item>
   </channel>
