@@ -328,6 +328,85 @@ void main() {
       },
     );
 
+    // Vir2 (G:\\Lib_OK!\\Vir2): Kontakt 4-era roots carry a
+    // <Name>_info.nkc + <Name>_info.nkx pair and no NICNT.
+    Future<String> legacyRoot(
+      Directory root,
+      String folder,
+      String stem,
+    ) async {
+      final library = '${root.path}/Vir2/$folder';
+      await instrumentFolder('$library/Instruments/Core', stem);
+      await Directory('$library/Samples').create(recursive: true);
+      await Directory('$library/Documentation').create(recursive: true);
+      return library;
+    }
+
+    test(
+      'unreadable legacy _info.nkc/_info.nkx pairs still give one root NICNT '
+      'per library named after the info file',
+      () async {
+        final root = await tempRoot('klm-vir2-binary-');
+        final noise = List<int>.generate(4000, (i) => (i * 37) % 256);
+        const libs = {
+          'Mojo Horn Section': 'Mojo',
+          'Vir2 Instruments - Acoustic Legends HD': 'Acoustic Legends HD',
+          'Vir2 Instruments - VI.ONE': 'VI.ONE',
+        };
+        for (final entry in libs.entries) {
+          final library = await legacyRoot(root, entry.key, entry.value);
+          for (final ext in const ['nkc', 'nkx']) {
+            await File('$library/${entry.value}_info.$ext').writeAsBytes(noise);
+          }
+        }
+        final studio =
+            '${root.path}/Vir2/Vir2 Instruments - Studio Kit Builder';
+        await instrumentFolder('$studio/Instruments', 'Kit');
+        await File('$studio/Studio Kit Builder.nicnt').writeAsString(
+          _productHints(
+            name: 'Studio Kit Builder',
+            regKey: 'Studio Kit Builder',
+            snpid: 'q8a',
+          ),
+        );
+
+        final result = await scanner.scanDirectories(['${root.path}/Vir2']);
+        expect(result.skipped, isEmpty);
+        final byName = {for (final c in result.candidates) c.metadata.name: c};
+        expect(byName.keys.toSet(), {
+          'Mojo',
+          'Acoustic Legends HD',
+          'VI.ONE',
+          'Studio Kit Builder',
+        });
+        for (final entry in libs.entries) {
+          final candidate = byName[entry.value]!;
+          expect(candidate.synthesizedNicnt, isTrue);
+          expect(candidate.contentPath.split(RegExp(r'[\\/]')).last, entry.key);
+          expect(
+            File(candidate.metadataPath).parent.path,
+            candidate.contentPath,
+          );
+        }
+        expect(byName['Studio Kit Builder']!.synthesizedNicnt, isFalse);
+      },
+    );
+
+    test('a readable legacy _info.nkc/_info.nkx pair is one library that gets '
+        'its root NICNT', () async {
+      final root = await tempRoot('klm-vir2-xml-');
+      final library = await legacyRoot(root, 'Mojo Horn Section', 'Mojo');
+      final xml = _productHints(name: 'Mojo', regKey: 'Mojo', snpid: 'q8b');
+      await File('$library/Mojo_info.nkc').writeAsString(xml);
+      await File('$library/Mojo_info.nkx').writeAsString(xml);
+
+      final candidates = await scanner.scanDirectory(library);
+      expect(candidates, hasLength(1));
+      expect(candidates.single.createRootNicnt, isTrue);
+      expect(candidates.single.metadata.snpid, 'q8b');
+      expect(candidates.single.metadataPath, endsWith('Mojo_info.nkx'));
+    });
+
     test('never descends into a library that has a root NICNT', () async {
       final root = await tempRoot('klm-multi-root-');
       final library = '${root.path}/Studio Kit Builder';

@@ -184,6 +184,15 @@ class LibraryCandidateScanner {
     } on FileSystemException {
       return null;
     }
+    // A legacy *_info.nkx / *_info.nkc pair: prefer the .nkx.
+    final nkx = infos
+        .where((f) => f.path.toLowerCase().endsWith('.nkx'))
+        .toList(growable: false);
+    if (nkx.length == 1) {
+      infos
+        ..clear()
+        ..add(nkx.single);
+    }
     if (infos.length != 1) return null;
     try {
       final document = _parser.parseContainerDocumentBytes(
@@ -593,11 +602,14 @@ class LibraryCandidateScanner {
         a.path,
       ).toLowerCase().compareTo(_fileName(b.path).toLowerCase()),
     );
-    infoContainers.sort(
-      (a, b) => _fileName(
-        a.path,
-      ).toLowerCase().compareTo(_fileName(b.path).toLowerCase()),
-    );
+    // *_info.nkx before its legacy *_info.nkc twin, then by name.
+    infoContainers.sort((a, b) {
+      final an = _fileName(a.path).toLowerCase();
+      final bn = _fileName(b.path).toLowerCase();
+      final ar = an.endsWith('.nkx') ? 0 : 1;
+      final br = bn.endsWith('.nkx') ? 0 : 1;
+      return ar != br ? ar - br : an.compareTo(bn);
+    });
 
     if (nicnt.isEmpty && infoContainers.isEmpty) {
       return const _FolderRead(_FolderKind.missingMetadata);
@@ -609,16 +621,34 @@ class LibraryCandidateScanner {
       contentPath,
     );
     if (nicnt.isEmpty) {
-      // Metadata only in *_info.nkx: the library root still gets its single
-      // NICNT, written from the same ProductHints (identity unchanged).
-      if (primary.kind == _FolderKind.library &&
-          primary.candidates.length == 1) {
+      if (primary.kind == _FolderKind.library) {
+        // A legacy *_info.nkx / *_info.nkc pair describes one product.
+        final seen = <String>{};
+        final unique = primary.candidates
+            .where((c) => seen.add(c.metadata.regKey.trim().toLowerCase()))
+            .toList(growable: false);
+        // Metadata only in *_info.nkx: the library root still gets its single
+        // NICNT, written from the same ProductHints (identity unchanged).
         return _FolderRead(
           _FolderKind.library,
-          candidates: [
-            primary.candidates.single.copyWith(createRootNicnt: true),
-          ],
+          candidates: unique.length == 1
+              ? [unique.single.copyWith(createRootNicnt: true)]
+              : unique,
         );
+      }
+      // Kontakt 4-era *_info.nkx / *_info.nkc without readable ProductHints:
+      // the folder is still the library root. It gets one root NICNT named
+      // after the info file; nothing below it is ever searched.
+      if (await _containsPlayableKontaktPatch(directory)) {
+        final synthesized = await _buildSynthesizedCandidate(
+          directory,
+          nameSeed: _stripMetadataExtension(
+            _fileName(infoContainers.first.path),
+          ),
+        );
+        if (synthesized != null) {
+          return _FolderRead(_FolderKind.library, candidates: [synthesized]);
+        }
       }
       return primary;
     }
@@ -687,9 +717,13 @@ class LibraryCandidateScanner {
   }
 
   Future<KontaktLibraryCandidate?> _buildSynthesizedCandidate(
-    Directory resolvedDirectory,
-  ) async {
-    final rawFolderName = _fileName(resolvedDirectory.path);
+    Directory resolvedDirectory, {
+    String? nameSeed,
+  }) async {
+    final seed = nameSeed?.trim() ?? '';
+    final rawFolderName = seed.isNotEmpty
+        ? seed
+        : _fileName(resolvedDirectory.path);
     final strippedName = NativeAccessCatalog.stripFolderReleaseTags(
       rawFolderName,
     );
