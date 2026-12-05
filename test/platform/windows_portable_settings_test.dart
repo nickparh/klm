@@ -59,7 +59,16 @@ void main() {
       snapshot.libraries.single.contentPath,
       contentDirectory.resolveSymbolicLinksSync(),
     );
-    expect(snapshot.libraries.single.issues, isEmpty);
+    // The fixture folder has no NICNT: only an informational hint, the
+    // library stays "no problems found".
+    expect(snapshot.libraries.single.issues.map((issue) => issue.code), [
+      'missing_root_nicnt',
+    ]);
+    expect(
+      snapshot.libraries.single.issues.single.severity,
+      IssueSeverity.information,
+    );
+    expect(snapshot.libraries.single.health, LibraryHealth.healthy);
   });
 
   test('agrega y reubica usando ContentDir relativo al portable', () async {

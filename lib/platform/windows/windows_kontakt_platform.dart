@@ -550,10 +550,19 @@ class WindowsKontaktPlatform
         // is a warning layer, not the inventory itself.
         issue = null;
       }
+      LibraryIssue? rootIssue;
+      try {
+        rootIssue = issue == null
+            ? await _missingRootNicntIssue(library)
+            : null;
+      } catch (_) {
+        rootIssue = null;
+      }
+      final extra = <LibraryIssue>[?issue, ?rootIssue];
       checked.add(
-        issue == null
+        extra.isEmpty
             ? library
-            : library.copyWith(issues: [...library.issues, issue]),
+            : library.copyWith(issues: [...library.issues, ...extra]),
       );
     }
     return checked;
@@ -579,6 +588,25 @@ class WindowsKontaktPlatform
     } on FileSystemException {
       return null;
     }
+  }
+
+  /// Informational: the registered library root has no NICNT of its own
+  /// (metadata only in `*_info.nkx` or in the registration). Folders that are
+  /// instrument folders of another library are never flagged.
+  Future<LibraryIssue?> _missingRootNicntIssue(KontaktLibrary library) async {
+    final path = library.contentPath?.trim();
+    if (path == null || path.isEmpty) return null;
+    if (library.issues.any((i) => i.code.startsWith('content_'))) return null;
+    if (!await Directory(path).exists()) return null;
+    const scanner = LibraryCandidateScanner();
+    if (await scanner.hasRootNicnt(path)) return null;
+    if (await scanner.owningLibraryRootOf(path) != null) return null;
+    return const LibraryIssue(
+      code: 'missing_root_nicnt',
+      message:
+          'The library folder has no NICNT of its own. KLM can create the single root NICNT from the registration without changing it.',
+      severity: IssueSeverity.information,
+    );
   }
 
   Future<File?> _singleNicntFile(String contentPath) async {

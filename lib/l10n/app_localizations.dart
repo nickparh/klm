@@ -252,6 +252,11 @@ class AppLocalizations {
 
   static const _values = <String, Map<String, String>>{
     'en': {
+      'createRootNicntTitle': 'Create root NICNT',
+      'createRootNicntConfirmation':
+          'KLM will write a single NICNT into the library\'s root folder from its current registration (name, RegKey, SNPID). The registration, existing files and the Kontakt database are not changed. Instrument subfolders never get a NICNT.',
+      'issue_missing_root_nicnt':
+          'The library folder has no NICNT of its own. KLM can create the single root NICNT from the registration without changing it.',
       'appTitle': 'Kontakt Library Manager',
       'library': 'Library',
       'diagnostics': 'Diagnostics',
@@ -644,6 +649,11 @@ class AppLocalizations {
       'err_invalid_field': 'Invalid value: {field}',
     },
     'es': {
+      'createRootNicntTitle': 'Crear NICNT raíz',
+      'createRootNicntConfirmation':
+          'KLM escribirá un único NICNT en la carpeta raíz de la biblioteca a partir de su registro actual (nombre, RegKey, SNPID). El registro, los archivos existentes y la base de datos de Kontakt no se modifican. Las subcarpetas de instrumentos nunca reciben un NICNT.',
+      'issue_missing_root_nicnt':
+          'La carpeta de la biblioteca no tiene su propio NICNT. KLM puede crear el NICNT raíz a partir del registro sin modificarlo.',
       'appTitle': 'Kontakt Library Manager',
       'library': 'Biblioteca',
       'diagnostics': 'Diagnóstico',
@@ -952,6 +962,11 @@ class AppLocalizations {
           'El inventario solo está disponible en macOS y Windows.',
     },
     'pt': {
+      'createRootNicntTitle': 'Criar NICNT raiz',
+      'createRootNicntConfirmation':
+          'O KLM gravará um único NICNT na pasta raiz da biblioteca a partir do registro atual (nome, RegKey, SNPID). O registro, os arquivos existentes e o banco de dados do Kontakt não são alterados. Subpastas de instrumentos nunca recebem um NICNT.',
+      'issue_missing_root_nicnt':
+          'A pasta da biblioteca não tem NICNT próprio. O KLM pode criar o NICNT raiz a partir do registro sem alterá-lo.',
       'appTitle': 'Kontakt Library Manager',
       'library': 'Biblioteca',
       'diagnostics': 'Diagnóstico',
@@ -1223,6 +1238,11 @@ class AppLocalizations {
           'O inventário está disponível apenas no macOS e Windows.',
     },
     'zh': {
+      'createRootNicntTitle': '创建根 NICNT',
+      'createRootNicntConfirmation':
+          'KLM 将根据当前注册信息（名称、RegKey、SNPID）在库根目录中写入唯一的 NICNT。注册信息、现有文件和 Kontakt 数据库都不会被修改。乐器子文件夹永远不会生成 NICNT。',
+      'issue_missing_root_nicnt':
+          '库文件夹中没有自己的 NICNT。KLM 可以根据注册信息创建唯一的根 NICNT，且不修改注册。',
       'appTitle': 'Kontakt Library Manager',
       'library': '音色库',
       'diagnostics': '诊断',
@@ -1442,6 +1462,11 @@ class AppLocalizations {
       'diagnostic_unsupported_platform_message': '清单仅在 macOS 和 Windows 上可用。',
     },
     'ru': {
+      'createRootNicntTitle': 'Создать корневой NICNT',
+      'createRootNicntConfirmation':
+          'KLM запишет один NICNT в корневую папку библиотеки по её текущей регистрации (имя, RegKey, SNPID). Регистрация, существующие файлы и база Kontakt не изменяются. Во вложенных папках инструментов NICNT не создаётся.',
+      'issue_missing_root_nicnt':
+          'В корне папки библиотеки нет собственного NICNT. KLM может создать один корневой NICNT по регистрации, не меняя её.',
       'appTitle': 'Kontakt Library Manager',
       'library': 'Библиотека',
       'diagnostics': 'Диагностика',

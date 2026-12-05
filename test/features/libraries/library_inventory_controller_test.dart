@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kontakt_library_manager/features/mutations/library_candidate_scanner.dart';
+import 'package:kontakt_library_manager/core/metadata/product_hints_parser.dart';
 import 'package:kontakt_library_manager/core/metadata/native_access_catalog.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_mutation.dart';
@@ -129,6 +133,73 @@ void main() {
       expect(controller.hasUnsavedCustomOrder, isFalse);
     },
   );
+
+  test('createMissingRootNicnt writes one root NICNT from the registration and '
+      'refuses instrument folders of another library', () async {
+    final root = await Directory.systemTemp.createTemp('klm-ctl-root-');
+    addTearDown(() => root.delete(recursive: true));
+    final library = Directory('${root.path}/Reg Lib/Instruments')
+      ..createSync(recursive: true);
+    File('${library.path}/a.nki').writeAsStringSync('x');
+    final contentPath = library.parent.path;
+    final platform = _OrderPlatform();
+    final controller = LibraryInventoryController(platform);
+
+    await controller.createMissingRootNicnt(
+      KontaktLibrary(
+        id: 'reg',
+        name: 'Reg Lib',
+        regKey: 'Reg Lib',
+        snpid: 'r2d',
+        contentPath: contentPath,
+      ),
+    );
+
+    final nicnts = Directory(contentPath)
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.path.toLowerCase().endsWith('.nicnt'))
+        .toList();
+    expect(nicnts, hasLength(1));
+    expect(nicnts.single.path, endsWith('Reg Lib.nicnt'));
+    final doc = const ProductHintsParser().parseContainerDocumentBytes(
+      nicnts.single.readAsBytesSync(),
+      fallbackName: 'Reg Lib',
+    );
+    expect(doc.metadata.regKey, 'Reg Lib');
+    expect(doc.metadata.snpid, 'r2d');
+    expect(platform.upsertedNames, isEmpty);
+
+    // Second run: the root already has its NICNT, nothing is overwritten.
+    final before = nicnts.single.readAsBytesSync();
+    await expectLater(
+      controller.createMissingRootNicnt(
+        KontaktLibrary(
+          id: 'reg',
+          name: 'Reg Lib',
+          regKey: 'Reg Lib',
+          snpid: 'r2d',
+          contentPath: contentPath,
+        ),
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(nicnts.single.readAsBytesSync(), before);
+
+    // An instrument folder below that root never gets a nested NICNT.
+    await expectLater(
+      controller.createMissingRootNicnt(
+        KontaktLibrary(
+          id: 'inst',
+          name: 'Instruments',
+          snpid: 'r2e',
+          contentPath: library.path,
+        ),
+      ),
+      throwsA(isA<LibraryInsideAnotherLibrary>()),
+    );
+    expect(library.listSync().where((e) => e.path.endsWith('.nicnt')), isEmpty);
+  });
 
   test('refresh preserves the visible session order', () async {
     final platform = _OrderPlatform();

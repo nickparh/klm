@@ -679,6 +679,27 @@ class _LibraryActionController {
     await runMutation(context, () => controller.rebuildNicntTrailer(library));
   }
 
+  Future<void> createRootNicnt(
+    BuildContext context,
+    KontaktLibrary library,
+  ) async {
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(context.l10n.tr('createRootNicntTitle')),
+            content: Text(context.l10n.tr('createRootNicntConfirmation')),
+            actions: _confirmationActions(context),
+          ),
+        ) ??
+        false;
+    if (!confirmed || !context.mounted) return;
+    await runMutation(
+      context,
+      () => controller.createMissingRootNicnt(library),
+    );
+  }
+
   Future<void> repairLibrary(
     BuildContext context,
     KontaktLibrary library,
@@ -1844,6 +1865,11 @@ class _InventoryViewState extends State<_InventoryView> {
               controller.platform.capabilities.platformName == 'Windows'
           ? () => actions.rebuildNicntTrailer(context, library)
           : null,
+      onCreateRootNicnt:
+          library.issues.any((issue) => issue.code == 'missing_root_nicnt') &&
+              controller.platform.capabilities.platformName == 'Windows'
+          ? () => actions.createRootNicnt(context, library)
+          : null,
       onRelocate: () => actions.relocateLibrary(context, library),
       onRemove: () => actions.removeLibrary(context, library),
     );
@@ -2337,6 +2363,7 @@ class _LibraryCard extends StatelessWidget {
     required this.onRepair,
     this.onCreateXml,
     this.onRebuildNicnt,
+    this.onCreateRootNicnt,
     required this.onRelocate,
     required this.onRemove,
     required this.selected,
@@ -2351,6 +2378,7 @@ class _LibraryCard extends StatelessWidget {
   final VoidCallback onRepair;
   final VoidCallback? onCreateXml;
   final VoidCallback? onRebuildNicnt;
+  final VoidCallback? onCreateRootNicnt;
   final VoidCallback onRelocate;
   final VoidCallback onRemove;
   final bool selected;
@@ -2446,6 +2474,7 @@ class _LibraryCard extends StatelessWidget {
               if (value == 'alignSnpid') onAlignSnpid();
               if (value == 'createMissingXml') onCreateXml?.call();
               if (value == 'rebuildNicnt') onRebuildNicnt?.call();
+              if (value == 'createRootNicnt') onCreateRootNicnt?.call();
               if (value == 'repair') onRepair();
               if (value == 'relocate') onRelocate();
               if (value == 'remove') onRemove();
@@ -2459,6 +2488,16 @@ class _LibraryCard extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.note_add_outlined),
                     title: Text(context.l10n.tr('createMissingXmlTitle')),
+                  ),
+                ),
+              if (onCreateRootNicnt != null)
+                PopupMenuItem(
+                  value: 'createRootNicnt',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.post_add_outlined),
+                    title: Text(context.l10n.tr('createRootNicntTitle')),
                   ),
                 ),
               if (onRebuildNicnt != null)
@@ -2877,6 +2916,9 @@ class _DiagnosticActionsMenu extends StatelessWidget {
         if (value == 'rebuildNicnt') {
           actions.rebuildNicntTrailer(context, library);
         }
+        if (value == 'createRootNicnt') {
+          actions.createRootNicnt(context, library);
+        }
         if (value == 'reveal') actions.revealLibrary(context, library);
         if (value == 'repair') actions.repairLibrary(context, library);
         if (value == 'relocate') actions.relocateLibrary(context, library);
@@ -2893,6 +2935,17 @@ class _DiagnosticActionsMenu extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.note_add_outlined),
               title: Text(context.l10n.tr('createMissingXmlTitle')),
+            ),
+          ),
+        if (library.issues.any((issue) => issue.code == 'missing_root_nicnt') &&
+            actions.controller.platform.capabilities.platformName == 'Windows')
+          PopupMenuItem(
+            value: 'createRootNicnt',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.post_add_outlined),
+              title: Text(context.l10n.tr('createRootNicntTitle')),
             ),
           ),
         if (library.issues.any(

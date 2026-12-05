@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:kontakt_library_manager/core/metadata/nicnt_container.dart';
 import 'package:kontakt_library_manager/core/metadata/product_hints_parser.dart';
 import 'package:kontakt_library_manager/core/metadata/snpid_aligner.dart';
 import 'package:kontakt_library_manager/core/models/kontakt_library.dart';
@@ -701,6 +702,86 @@ class LibraryInventoryController extends ChangeNotifier {
         );
       }
       await (creator as KontaktXmlCreator).createMissingServiceXml(library);
+      _log('library_repaired', library.name);
+    });
+  }
+
+  /// Writes the single root NICNT of an already registered library whose
+  /// folder has none. Only a new file is created: the registration, SNPID,
+  /// existing NICNT / `*_info.nkx` files and komplete.db3 stay untouched.
+  Future<void> createMissingRootNicnt(KontaktLibrary library) async {
+    await _runMutation(() async {
+      final path = library.contentPath?.trim();
+      if (path == null || path.isEmpty) {
+        throw const FormatException('The library content path is missing.');
+      }
+      if (!await Directory(path).exists()) {
+        throw FileSystemException('The library folder does not exist.', path);
+      }
+      const scanner = LibraryCandidateScanner();
+      final owner = await scanner.owningLibraryRootOf(path);
+      if (owner != null) throw LibraryInsideAnotherLibrary(owner);
+      if (await scanner.hasRootNicnt(path)) {
+        throw const FormatException(
+          'The library folder already contains a NICNT; nothing was changed.',
+        );
+      }
+      final snpid = library.snpid?.trim() ?? '';
+      if (snpid.isEmpty) {
+        throw const FormatException(
+          'The library has no SNPID. Align the SNPID first; nothing was changed.',
+        );
+      }
+      final name = library.name.trim();
+      final regKey = (library.regKey ?? library.name).trim();
+      const parser = ProductHintsParser();
+      final infoXml = await scanner.readInfoProductHintsXml(path);
+      final xml = infoXml != null
+          ? parser.rewriteXmlIdentity(
+              infoXml,
+              name: name,
+              regKey: regKey,
+              snpid: snpid,
+              upid: library.upid,
+              hu: library.hu,
+              jdx: library.jdx,
+              authSystem: library.authSystem,
+              minimumKontaktVersion: library.minimumKontaktVersion,
+            )
+          : ProductHintsParser.buildCanonicalXml(
+              name: name,
+              regKey: regKey,
+              snpid: snpid,
+              upid: library.upid,
+              hu: library.hu,
+              jdx: library.jdx,
+              authSystem: library.authSystem ?? 'RAS2',
+              visibility: library.visibility ?? 3,
+              minimumKontaktVersion: library.minimumKontaktVersion,
+            );
+      final candidate = KontaktLibraryCandidate(
+        contentPath: path,
+        metadataPath:
+            '$path${Platform.pathSeparator}'
+            '${NicntContainer.rootNicntFileStem(name)}.nicnt',
+        metadata: ProductMetadata(
+          name: name,
+          regKey: regKey,
+          snpid: snpid,
+          visibility: library.visibility ?? 3,
+          minimumKontaktVersion: library.minimumKontaktVersion,
+          productType: 'Content',
+          poweredBy: 'Kontakt',
+          icon: 'kontakt',
+          applications: const <String>{'kontakt'},
+        ),
+        productHintsXml: xml,
+        createRootNicnt: true,
+      );
+      await NicntContainer.materializeCandidateOnDisk(candidate);
+      if (!await File(candidate.metadataPath).exists()) {
+        throw const FormatException('The NICNT could not be created.');
+      }
       _log('library_repaired', library.name);
     });
   }

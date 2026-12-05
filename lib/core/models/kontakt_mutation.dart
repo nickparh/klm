@@ -18,6 +18,7 @@ class KontaktLibraryCandidate {
     required this.productHintsXml,
     this.synthesizedNicnt = false,
     this.patchExistingNicnt = false,
+    this.createRootNicnt = false,
   });
 
   final String contentPath;
@@ -27,6 +28,11 @@ class KontaktLibraryCandidate {
   final bool synthesizedNicnt;
   final bool patchExistingNicnt;
 
+  /// The library root has metadata only in `*_info.nkx` (or the registration):
+  /// a root `<Name>.nicnt` is written from [productHintsXml] when the root
+  /// folder holds no `.nicnt` yet. Existing files are never touched.
+  final bool createRootNicnt;
+
   KontaktLibraryCandidate copyWith({
     String? contentPath,
     String? metadataPath,
@@ -34,6 +40,7 @@ class KontaktLibraryCandidate {
     String? productHintsXml,
     bool? synthesizedNicnt,
     bool? patchExistingNicnt,
+    bool? createRootNicnt,
   }) {
     return KontaktLibraryCandidate(
       contentPath: contentPath ?? this.contentPath,
@@ -42,6 +49,7 @@ class KontaktLibraryCandidate {
       productHintsXml: productHintsXml ?? this.productHintsXml,
       synthesizedNicnt: synthesizedNicnt ?? this.synthesizedNicnt,
       patchExistingNicnt: patchExistingNicnt ?? this.patchExistingNicnt,
+      createRootNicnt: createRootNicnt ?? this.createRootNicnt,
     );
   }
 

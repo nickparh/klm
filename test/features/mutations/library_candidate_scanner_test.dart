@@ -245,6 +245,89 @@ void main() {
       await File('$path/$patch.nki').writeAsString('patch');
     }
 
+    test(
+      'bare libraries with Instruments + Samples in a vendor folder each get '
+      'their own root NICNT, never one in the vendor folder',
+      () async {
+        final root = await tempRoot('klm-bare-vendor-');
+        for (final lib in const ['Lib A', 'Lib B']) {
+          await instrumentFolder('${root.path}/Vendor/$lib/Instruments', lib);
+          await Directory(
+            '${root.path}/Vendor/$lib/Samples',
+          ).create(recursive: true);
+        }
+        for (final pick in [root.path, '${root.path}/Vendor']) {
+          final result = await scanner.scanDirectories([pick]);
+          expect(result.candidates.every((c) => c.synthesizedNicnt), isTrue);
+          expect(result.candidates.map((c) => c.metadata.name).toSet(), {
+            'Lib A',
+            'Lib B',
+          });
+          for (final c in result.candidates) {
+            expect(c.contentPath.split(RegExp(r'[\\/]')).last, c.metadata.name);
+          }
+        }
+      },
+    );
+
+    test(
+      'a root with only *_info.nkx gets a root NICNT from its metadata',
+      () async {
+        final root = await tempRoot('klm-info-only-');
+        final library = '${root.path}/Info Lib';
+        await instrumentFolder('$library/Instruments', 'Patch');
+        await File('$library/Info Lib_info.nkx').writeAsString(
+          _productHints(name: 'Info Lib', regKey: 'Info Lib', snpid: 'q7k'),
+        );
+        final candidates = await scanner.scanDirectory(library);
+        expect(candidates, hasLength(1));
+        final candidate = candidates.single;
+        expect(candidate.createRootNicnt, isTrue);
+        expect(candidate.synthesizedNicnt, isFalse);
+        expect(candidate.metadata.snpid, 'q7k');
+        expect(candidate.metadataPath, endsWith('Info Lib_info.nkx'));
+      },
+    );
+
+    test(
+      'a root NICNT next to _info.nkx never asks for another NICNT',
+      () async {
+        final root = await tempRoot('klm-info-and-nicnt-');
+        final library = '${root.path}/Both';
+        await instrumentFolder('$library/Instruments', 'Patch');
+        final xml = _productHints(name: 'Both', regKey: 'Both', snpid: 'q7m');
+        await File('$library/Both.nicnt').writeAsString(xml);
+        await File('$library/Both_info.nkx').writeAsString(xml);
+        final candidates = await scanner.scanDirectory(library);
+        expect(candidates.single.createRootNicnt, isFalse);
+      },
+    );
+
+    test(
+      'a wallpaper root with a stray NICNT in one instrument folder gets the '
+      'single root NICNT and no nested ones',
+      () async {
+        final root = await tempRoot('klm-stray-nested-');
+        final library = '${root.path}/Kit Library';
+        await File('$library/wallpaper.png').create(recursive: true);
+        await instrumentFolder('$library/Kit 1/Instruments', 'Kit 1');
+        await File('$library/Kit 1/Kit 1.nicnt').writeAsString(
+          _productHints(name: 'Kit 1', regKey: 'Kit 1', snpid: 'q7n'),
+        );
+        await instrumentFolder('$library/Kit 2/Instruments', 'Kit 2');
+        await Directory('$library/Kit 2/Samples').create(recursive: true);
+
+        final result = await scanner.scanDirectories([library]);
+        expect(result.candidates, hasLength(1));
+        expect(result.candidates.single.synthesizedNicnt, isTrue);
+        expect(result.candidates.single.metadata.name, 'Kit Library');
+        expect(
+          File(result.candidates.single.metadataPath).parent.path,
+          result.candidates.single.contentPath,
+        );
+      },
+    );
+
     test('never descends into a library that has a root NICNT', () async {
       final root = await tempRoot('klm-multi-root-');
       final library = '${root.path}/Studio Kit Builder';
@@ -411,8 +494,11 @@ void main() {
                 await instrumentFolder(folder, inst);
                 await Directory('$folder/Samples').create();
               case 'nested':
+                // Real Sonart layout: Inst/Instruments/{*.nki, Samples}.
                 await instrumentFolder('$folder/Instruments', inst);
-                await Directory('$folder/Samples').create();
+                await Directory(
+                  '$folder/Instruments/Samples',
+                ).create(recursive: true);
               case 'bare':
                 await instrumentFolder(folder, inst);
             }

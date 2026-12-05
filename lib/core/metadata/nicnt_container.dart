@@ -352,6 +352,11 @@ class NicntContainer {
       return;
     }
 
+    if (candidate.createRootNicnt) {
+      await _writeMissingRootNicnt(candidate);
+      return;
+    }
+
     if (candidate.patchExistingNicnt &&
         candidate.metadataPath.toLowerCase().endsWith('.nicnt')) {
       final nicntFile = File(candidate.metadataPath);
@@ -386,6 +391,48 @@ class NicntContainer {
         rethrow;
       }
     }
+  }
+
+  /// Writes `<Name>.nicnt` into the library root when the root holds no
+  /// `.nicnt` at all. Never overwrites or patches anything that exists.
+  static Future<void> _writeMissingRootNicnt(
+    KontaktLibraryCandidate candidate,
+  ) async {
+    final root = Directory(candidate.contentPath);
+    if (!await root.exists()) {
+      throw FileSystemException(
+        'The library folder does not exist.',
+        candidate.contentPath,
+      );
+    }
+    await for (final entity in root.list(followLinks: false)) {
+      if (entity is File && entity.path.toLowerCase().endsWith('.nicnt')) {
+        return;
+      }
+    }
+    final stem = rootNicntFileStem(candidate.metadata.name);
+    final target = File('${root.path}${Platform.pathSeparator}$stem.nicnt');
+    if (await target.exists()) return;
+    final monolith = buildMonolith(
+      productHintsXml: candidate.productHintsXml,
+      wallpaperPngBytes: await _findWallpaperPng(root),
+    );
+    if (!validateContainerBytes(monolith)) {
+      throw const FormatException(
+        'The generated NICNT failed verification; nothing was written.',
+      );
+    }
+    await replaceFileAtomically(target, monolith);
+  }
+
+  /// File-name-safe stem for a generated root NICNT.
+  static String rootNicntFileStem(String name) {
+    final cleaned = name
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .replaceAll(RegExp(r'[. ]+$'), '');
+    return cleaned.isEmpty ? 'Library' : cleaned;
   }
 
   static Future<Uint8List?> _findWallpaperPng(Directory directory) async {

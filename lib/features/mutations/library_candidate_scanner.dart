@@ -147,6 +147,58 @@ class LibraryCandidateScanner {
     return outcome.candidates.first.metadata;
   }
 
+  /// Path of the library root (with NICNT / `*_info.nkx`) that owns [path] as
+  /// one of its instrument folders, or `null` when [path] is not inside one.
+  Future<String?> owningLibraryRootOf(String path) async {
+    final owner = await _findOwningLibraryRoot(Directory(path));
+    return owner?.path;
+  }
+
+  /// True when the folder itself holds a `.nicnt`.
+  Future<bool> hasRootNicnt(String path) async {
+    try {
+      await for (final entity in Directory(path).list(followLinks: false)) {
+        if (entity is File && entity.path.toLowerCase().endsWith('.nicnt')) {
+          return true;
+        }
+      }
+    } on FileSystemException {
+      return false;
+    }
+    return false;
+  }
+
+  /// ProductHints XML of the single readable `*_info.nkx` / `*_info.nkc` in
+  /// the folder, or `null` when there is none (or more than one).
+  Future<String?> readInfoProductHintsXml(String path) async {
+    final infos = <File>[];
+    try {
+      await for (final entity in Directory(path).list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = _fileName(entity.path).toLowerCase();
+        if (name.startsWith('._')) continue;
+        if (name.endsWith('_info.nkx') || name.endsWith('_info.nkc')) {
+          infos.add(entity);
+        }
+      }
+    } on FileSystemException {
+      return null;
+    }
+    if (infos.length != 1) return null;
+    try {
+      final document = _parser.parseContainerDocumentBytes(
+        await infos.single.readAsBytes(),
+        fallbackName: _stripMetadataExtension(_fileName(infos.single.path)),
+      );
+      if (!document.metadata.isKontaktContainerMetadata) return null;
+      return document.xml;
+    } on ProductHintsException {
+      return null;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   Future<List<KontaktLibraryCandidate>> scanDirectory(
     String path, {
     NativeAccessCatalog? catalog,
@@ -264,6 +316,7 @@ class LibraryCandidateScanner {
     required _ScanBudget budget,
   }) async {
     if (!budget.take()) return const _CollectResult.claimed();
+    final candidatesBefore = candidates.length;
 
     final outcome = await _readLibraryFolder(directory);
     switch (outcome.kind) {
@@ -339,9 +392,12 @@ class LibraryCandidateScanner {
         }
         // Product-root markers (wallpaper, resource container, docs, data)
         // identify a complete library that is never merged into its parent.
+        // A folder with its own Instruments + Samples layout is a complete
+        // library too (e.g. bare libraries side by side in a vendor folder).
         if (instruments.isEmpty &&
             ownPatches &&
-            await _hasProductRootMarkers(directory)) {
+            (await _hasProductRootMarkers(directory) ||
+                (hasContainer && ownSamples))) {
           return _CollectResult.pending([
             _PendingFolder(directory, isGroup: true, isProduct: true),
           ]);
@@ -381,6 +437,20 @@ class LibraryCandidateScanner {
       // vendor/collection folder (or the selection itself) makes each one a
       // library of its own.
       return _CollectResult.pending(pending);
+    }
+
+    // The product wallpaper / resource container sits here, so this folder is
+    // the library root even though a stray NICNT was left in one of its
+    // instrument folders: the root gets the single NICNT and nothing below it
+    // becomes a library of its own.
+    if (await _hasRootProductFile(directory) &&
+        await _containsPlayableKontaktPatchBelow(directory)) {
+      final synthesized = await _synthesizeCandidate(directory);
+      if (synthesized != null) {
+        candidates.removeRange(candidatesBefore, candidates.length);
+        candidates.add(synthesized);
+        return const _CollectResult.claimed();
+      }
     }
 
     // Siblings are real libraries, so this folder is a vendor/collection
@@ -538,9 +608,21 @@ class LibraryCandidateScanner {
       nicnt.isNotEmpty ? nicnt : infoContainers,
       contentPath,
     );
-    if (primary.kind == _FolderKind.library ||
-        nicnt.isEmpty ||
-        infoContainers.isEmpty) {
+    if (nicnt.isEmpty) {
+      // Metadata only in *_info.nkx: the library root still gets its single
+      // NICNT, written from the same ProductHints (identity unchanged).
+      if (primary.kind == _FolderKind.library &&
+          primary.candidates.length == 1) {
+        return _FolderRead(
+          _FolderKind.library,
+          candidates: [
+            primary.candidates.single.copyWith(createRootNicnt: true),
+          ],
+        );
+      }
+      return primary;
+    }
+    if (primary.kind == _FolderKind.library || infoContainers.isEmpty) {
       return primary;
     }
     // Unreadable NICNT next to a *_info.nkx: the info container describes the
@@ -695,6 +777,16 @@ class LibraryCandidateScanner {
       if (budget <= 0) break;
     }
     return false;
+  }
+
+  /// True when any folder below [directory] (bounded) holds a Kontakt patch.
+  Future<bool> _containsPlayableKontaktPatchBelow(Directory directory) async {
+    var budget = 400;
+    return _findPatchInSubtree(
+      directory,
+      depthLeft: 5,
+      budget: () => budget-- > 0,
+    );
   }
 
   bool _looksLikeInstrumentSubfolder(String lowerName) {
