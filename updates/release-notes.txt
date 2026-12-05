@@ -1,6 +1,4 @@
-- Adding libraries no longer fails on read-only NICNT files: KLM clears the read-only attribute before replacing the file and shows a clear message if the file is still locked.
-- Before changing an existing NICNT, KLM keeps the original as <file>.nicnt.klm-backup.
-- If one library in a batch cannot be written, the others are still added and the failed ones are listed.
-- Multi-instrument libraries keep a single NICNT in their root folder: KLM no longer creates NICNT files inside instrument subfolders, ignores stray nested NICNTs, and resolves any picked instrument folder to its library root.
-- An unreadable NICNT falls back to the *_info.nkx in the same folder.
-- An empty library list explains when Kontakt Portable mode is on.
+- Libraries whose root folder has metadata only in *_info.nkx now get their single root NICNT when they are added (written from the same metadata; the *_info.nkx itself is not changed).
+- Bare libraries with their own Instruments and Samples folders that sit side by side in a vendor folder now each get a NICNT in their own root folder instead of one NICNT in the vendor folder.
+- A library root with a wallpaper gets its single root NICNT even when a stray NICNT was left in one of its instrument folders; instrument folders never get a NICNT of their own.
+- Already registered libraries without a NICNT in their root folder are marked with an informational hint and offer "Create root NICNT" in the actions menu. Only the new file is written: the registration, SNPID, existing files and the Kontakt database stay unchanged.
