@@ -462,10 +462,10 @@ class AppLocalizations {
       'issue_kontakt8_db_no_match':
           'No matching entry was found in the Kontakt 8 database. Playback has not been verified.',
       'issue_nicnt_trailer_anomaly':
-          'The NICNT container has a malformed binary trailer; Kontakt may refuse to load this library. Rebuilding the trailer creates an automatic backup and never touches metadata or authorization fields.',
+          'Non-standard NICNT binary trailer. This alone is not an error: many such libraries load normally. Rebuild the trailer only if Kontakt refuses to load this library (a backup is created automatically).',
       'rebuildNicntTitle': 'Rebuild NICNT trailer',
       'rebuildNicntConfirmation':
-          'KLM will back the NICNT up as <file>.nicnt.klm-backup, then zero the malformed binary trailer between the metadata and the trailing payload. Metadata, SNPID, and authorization fields are not modified. Close Kontakt and any DAW first. Continue?',
+          'Use this only if Kontakt refuses to load the library. KLM will back the NICNT up as <file>.nicnt.klm-backup, then zero the non-standard binary trailer between the metadata and the trailing payload. Metadata, SNPID, and authorization fields are not modified. Close Kontakt and any DAW first. Continue?',
       'diagnostic_kontakt8_db_unmatched_all_title':
           'Database comparison inconclusive',
       'diagnostic_kontakt8_db_unmatched_all_message':
@@ -859,10 +859,10 @@ class AppLocalizations {
       'issue_kontakt8_db_no_match':
           'No se encontró una entrada coincidente en la base de Kontakt 8. La reproducción no se ha verificado.',
       'issue_nicnt_trailer_anomaly':
-          'El contenedor NICNT tiene un final binario malformado; Kontakt puede negarse a cargar la biblioteca. Reconstruirlo crea una copia de seguridad automática y no toca metadatos ni autorización.',
+          'Final binario del NICNT no estándar. Por sí solo no es un error: muchas bibliotecas así cargan con normalidad. Reconstrúyalo solo si Kontakt no carga esta biblioteca (se crea una copia de seguridad automática).',
       'rebuildNicntTitle': 'Reconstruir el final del NICNT',
       'rebuildNicntConfirmation':
-          'KLM guardará una copia del NICNT como <archivo>.nicnt.klm-backup y pondrá a cero el final binario dañado entre los metadatos y el último recurso. Los metadatos, el SNPID y la autorización no se modifican. Cierre Kontakt y el DAW antes de continuar. ¿Continuar?',
+          'Úselo solo si Kontakt no carga la biblioteca. KLM guardará una copia del NICNT como <archivo>.nicnt.klm-backup y pondrá a cero el final binario no estándar entre los metadatos y el último recurso. Los metadatos, el SNPID y la autorización no se modifican. Cierre Kontakt y el DAW antes de continuar. ¿Continuar?',
       'diagnostic_kontakt8_db_unmatched_all_title':
           'Comparación de base de datos no concluyente',
       'diagnostic_kontakt8_db_unmatched_all_message':
@@ -1170,10 +1170,10 @@ class AppLocalizations {
       'issue_kontakt8_db_no_match':
           'Nenhuma entrada correspondente foi encontrada no banco do Kontakt 8. A reprodução não foi verificada.',
       'issue_nicnt_trailer_anomaly':
-          'O contêiner NICNT tem um final binário malformado; o Kontakt pode se recusar a carregar a biblioteca. Reconstruí-lo cria backup automático e não altera metadados nem autorização.',
+          'Final binário do NICNT fora do padrão. Isso sozinho não é um erro: muitas bibliotecas assim carregam normalmente. Reconstrua-o apenas se o Kontakt não carregar esta biblioteca (um backup é criado automaticamente).',
       'rebuildNicntTitle': 'Reconstruir final do NICNT',
       'rebuildNicntConfirmation':
-          'O KLM salvará uma cópia do NICNT como <arquivo>.nicnt.klm-backup e zerará o final binário danificado entre os metadados e o último recurso. Metadados, SNPID e autorização não são alterados. Feche o Kontakt e o DAW antes de continuar. Continuar?',
+          'Use apenas se o Kontakt não carregar a biblioteca. O KLM salvará uma cópia do NICNT como <arquivo>.nicnt.klm-backup e zerará o final binário fora do padrão entre os metadados e o último recurso. Metadados, SNPID e autorização não são alterados. Feche o Kontakt e o DAW antes de continuar. Continuar?',
       'diagnostic_kontakt8_db_unmatched_all_title':
           'Comparação do banco inconclusiva',
       'diagnostic_kontakt8_db_unmatched_all_message':
@@ -1421,10 +1421,10 @@ class AppLocalizations {
       'issue_kontakt8_db_path_mismatch': 'Kontakt 8 数据库与注册信息中的路径不同。更改前请检查。',
       'issue_kontakt8_db_no_match': 'Kontakt 8 数据库中未找到匹配项，尚未验证能否加载。',
       'issue_nicnt_trailer_anomaly':
-          'NICNT 容器的二进制尾部损坏，Kontakt 可能拒绝加载该音色库。重建尾部会自动备份，且不改动元数据和授权信息。',
+          'NICNT 二进制尾部结构不标准。这本身不是错误：许多此类音色库可正常加载。仅当 Kontakt 无法加载该音色库时才需重建尾部（会自动备份）。',
       'rebuildNicntTitle': '重建 NICNT 尾部',
       'rebuildNicntConfirmation':
-          'KLM 将把 NICNT 备份为 <文件>.nicnt.klm-backup，然后把元数据与末尾资源之间损坏的二进制尾部清零。元数据、SNPID 和授权信息不会更改。请先关闭 Kontakt 和宿主。继续吗？',
+          '仅当 Kontakt 无法加载该音色库时使用。KLM 将把 NICNT 备份为 <文件>.nicnt.klm-backup，然后把元数据与末尾资源之间不标准的二进制尾部清零。元数据、SNPID 和授权信息不会更改。请先关闭 Kontakt 和宿主。继续吗？',
       'diagnostic_kontakt8_db_unmatched_all_title': '数据库比对无结果',
       'diagnostic_kontakt8_db_unmatched_all_message':
           '无法将注册信息与 Kontakt 8 数据库匹配。这并不表示音色库缺失或损坏。',
@@ -1680,10 +1680,10 @@ class AppLocalizations {
       'issue_kontakt8_db_no_match':
           'В базе Kontakt 8 не найдена подходящая запись. Загрузка библиотеки не проверена.',
       'issue_nicnt_trailer_anomaly':
-          'В контейнере NICNT искажён двоичный хвост; Kontakt может отказаться загружать библиотеку. Пересборка хвоста создаёт резервную копию и не меняет метаданные и авторизацию.',
+          'Нестандартная структура двоичного хвоста NICNT. Само по себе это не ошибка: многие такие библиотеки загружаются нормально. Пересобирать хвост нужно, только если Kontakt не загружает эту библиотеку (резервная копия создаётся автоматически).',
       'rebuildNicntTitle': 'Пересобрать хвост NICNT',
       'rebuildNicntConfirmation':
-          'KLM сохранит копию NICNT как <файл>.nicnt.klm-backup и обнулит искажённый двоичный хвост между метаданными и последним ресурсом. Метаданные, SNPID и авторизационные поля не изменяются. Закройте Kontakt и DAW перед продолжением. Продолжить?',
+          'Используйте, только если Kontakt не загружает библиотеку. KLM сохранит копию NICNT как <файл>.nicnt.klm-backup и обнулит нестандартный двоичный хвост между метаданными и последним ресурсом. Метаданные, SNPID и авторизационные поля не изменяются. Закройте Kontakt и DAW перед продолжением. Продолжить?',
       'diagnostic_kontakt8_db_unmatched_all_title':
           'Сопоставление с базой не удалось',
       'diagnostic_kontakt8_db_unmatched_all_message':

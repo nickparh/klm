@@ -581,9 +581,12 @@ class WindowsKontaktPlatform
       return LibraryIssue(
         code: 'nicnt_trailer_anomaly',
         message:
-            'The NICNT container has a malformed binary trailer; Kontakt may refuse to load this library. '
-            'Rebuilding the trailer creates an automatic backup and never touches metadata or authorization fields.',
-        severity: IssueSeverity.warning,
+            'The NICNT binary trailer has a non-standard layout. This alone is not an error: many such libraries load normally. '
+            'Rebuild the trailer only if Kontakt refuses to load this library; the rebuild creates an automatic backup.',
+        // Informational only: users confirmed dozens of libraries with this
+        // layout loading fine in Kontakt, so it must not mark cards or the
+        // "needs attention" counter. The manual rebuild action stays.
+        severity: IssueSeverity.information,
       );
     } on FileSystemException {
       return null;

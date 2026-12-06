@@ -300,6 +300,12 @@ void main() {
         snapshot.libraries.single.issues.map((issue) => issue.code),
         contains('nicnt_trailer_anomaly'),
       );
+      // Non-standard trailers are informational: many load fine in Kontakt,
+      // so they must not mark the card or the "needs attention" counter.
+      final trailerIssue = snapshot.libraries.single.issues.firstWhere(
+        (issue) => issue.code == 'nicnt_trailer_anomaly',
+      );
+      expect(trailerIssue.severity, IssueSeverity.information);
 
       await platform.rebuildNicntTrailer(snapshot.libraries.single);
 
