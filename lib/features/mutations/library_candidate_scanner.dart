@@ -961,22 +961,18 @@ class LibraryCandidateScanner {
       final path = candidate.contentPath;
       final existingIdentityPath = identityPaths[identity];
       final existingSnpidPath = snpidPaths[snpid];
-      if (existingIdentityPath != null || existingSnpidPath != null) {
-        if (existingIdentityPath == path || existingSnpidPath == path) {
-          continue;
-        }
-        final identityConflict = existingIdentityPath != null;
+      if (existingIdentityPath == path || existingSnpidPath == path) {
+        continue;
+      }
+      // Two folders claiming the same RegKey cannot both be registered.
+      // A shared vendor SNPID is kept as shipped (instruments refer to it);
+      // the inventory reports it and only "Align SNPID" changes it.
+      if (existingIdentityPath != null) {
         throw LibraryCandidateException(
           'The selection contains duplicate RegKey or SNPID values.',
-          conflictField: identityConflict ? 'RegKey' : 'SNPID',
-          conflictValue: identityConflict
-              ? candidate.metadata.regKey.trim()
-              : candidate.metadata.snpid.trim(),
-          conflictingPaths: <String>{
-            ?existingIdentityPath,
-            ?existingSnpidPath,
-            path,
-          }.toList(),
+          conflictField: 'RegKey',
+          conflictValue: candidate.metadata.regKey.trim(),
+          conflictingPaths: <String>{existingIdentityPath, path}.toList(),
         );
       }
       identityPaths[identity] = path;

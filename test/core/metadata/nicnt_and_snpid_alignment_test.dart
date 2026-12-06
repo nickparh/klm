@@ -169,17 +169,24 @@ void main() {
       expect(byName['Sultan Strings']!.metadata.snpid, 'P66');
       expect(byName['Kemence']!.metadata.snpid, 'P67');
       expect(byName['Kemence']!.synthesizedNicnt, isTrue);
-      expect(byName['Custom Minimal']!.metadata.snpid, isNot('K07'));
+      // Vendor SNPIDs are what the instruments refer to: they are never
+      // reassigned silently, even when they collide with the catalog or with
+      // each other. The inventory reports such conflicts; only the explicit
+      // "Align SNPID" action changes them.
+      expect(byName['Custom Minimal']!.metadata.snpid, 'K07');
+      expect(byName['Custom Minimal']!.patchExistingNicnt, isFalse);
+      expect(byName['Tigris & Euphrates']!.metadata.snpid, '111');
+      expect(byName['Legacy Info NKC']!.metadata.snpid, '111');
+
+      // Generated SNPIDs (synthesized NICNTs) stay distinct and free.
       expect(
-        catalog.isSnpidReserved(byName['Custom Minimal']!.metadata.snpid),
+        catalog.isSnpidReserved(byName['Hurdy Gurdy']!.metadata.snpid),
         isFalse,
       );
-
-      // All 7 SNPIDs must be distinct 3-char codes with zero catalog conflicts.
       final snpids = scan.candidates
           .map((c) => c.metadata.snpid.toLowerCase())
           .toSet();
-      expect(snpids, hasLength(7));
+      expect(snpids, hasLength(6));
 
       // Materializing on disk patches binary NICNT in-place (preserving exact
       // byte size & TOC trailer) and generates real NICNT monoliths for #6 & #7.
@@ -227,6 +234,52 @@ void main() {
       expect(kemenceMeta.snpid, 'P67');
     },
   );
+
+  test('EDM Drumstep  Vol. 1: adding keeps the vendor name and SNPID 301 even '
+      'when 301 is reserved elsewhere, and never patches the NICNT', () async {
+    final dir = await Directory.systemTemp.createTemp('klm-edm-');
+    addTearDown(() => dir.delete(recursive: true));
+    final original = NicntContainer.buildMonolith(
+      productHintsXml: ProductHintsParser.buildCanonicalXml(
+        name: 'EDM Drumstep  Vol. 1',
+        regKey: 'EDM Drumstep  Vol. 1',
+        snpid: '301',
+      ),
+      wallpaperPngBytes: Uint8List.fromList(<int>[137, 80, 78, 71, 5]),
+    );
+    final nicnt = File('${dir.path}/EDM Drumstep  Vol. 1.nicnt');
+    await nicnt.writeAsBytes(original);
+    await Directory('${dir.path}/Instruments').create();
+    await File('${dir.path}/Instruments/Kit.nki').writeAsString('patch');
+
+    final catalog = NativeAccessCatalog.parse('''
+<ProductHints>
+  <Product>
+    <Name>Other Product</Name><RegKey>Other Product</RegKey>
+    <SNPID>301</SNPID><Type>Content</Type>
+    <Relevance><Application>Kontakt</Application></Relevance>
+  </Product>
+</ProductHints>
+''');
+    final candidates = await const LibraryCandidateScanner().scanDirectory(
+      dir.path,
+      catalog: catalog,
+      existingLibraries: const <KontaktLibrary>[
+        KontaktLibrary(id: 'x', name: 'Another Lib', snpid: '301'),
+      ],
+    );
+
+    final candidate = candidates.single;
+    expect(candidate.metadata.name, 'EDM Drumstep  Vol. 1');
+    expect(candidate.metadata.regKey, 'EDM Drumstep  Vol. 1');
+    expect(candidate.metadata.snpid, '301');
+    expect(candidate.patchExistingNicnt, isFalse);
+    expect(candidate.toUpsertRequest()['snpid'], '301');
+
+    await NicntContainer.materializeCandidateOnDisk(candidate);
+    expect(await nicnt.readAsBytes(), equals(original));
+    expect(await File('${nicnt.path}.klm-backup').exists(), isFalse);
+  });
 
   test(
     'alignLibrarySnpids fixes installed libraries conflicting with NativeAccess.xml',

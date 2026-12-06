@@ -70,7 +70,11 @@ void main() {
   });
 
   test('file name is sanitized for Windows', () {
-    expect(NicntContainer.rootNicntFileStem('A: B/C?'), 'A B C');
+    expect(NicntContainer.rootNicntFileStem('A:B/C?'), 'A B C');
+    expect(
+      NicntContainer.rootNicntFileStem('EDM Drumstep  Vol. 1'),
+      'EDM Drumstep  Vol. 1',
+    );
     expect(NicntContainer.rootNicntFileStem('Lib. '), 'Lib');
     expect(NicntContainer.rootNicntFileStem('  '), 'Library');
   });

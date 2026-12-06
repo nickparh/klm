@@ -19,6 +19,7 @@ class SnpidAligner {
     NativeAccessCatalog? catalog,
     Iterable<KontaktLibrary> existingLibraries = const <KontaktLibrary>[],
     ProductHintsParser parser = const ProductHintsParser(),
+    bool reassignVendorSnpid = false,
   }) {
     final list = candidates.toList(growable: false);
     if (list.isEmpty) return list;
@@ -86,7 +87,16 @@ class SnpidAligner {
             (catalog == null || !catalog.isSnpidReserved(currentSnpid)) &&
             !otherExistingSnpids.contains(currentLower) &&
             !batchUsedSnpids.contains(currentLower);
-        targetSnpid = isUsableCustom
+        // A vendor SNPID (from an existing NICNT / *_info.nkx) is what the
+        // library's instruments refer to: changing it makes Kontakt report
+        // "Library not found". It is only reassigned on explicit request;
+        // conflicts are reported by the inventory checks instead.
+        final keepVendorSnpid =
+            !reassignVendorSnpid &&
+            !candidate.synthesizedNicnt &&
+            _validSnpidPattern.hasMatch(currentSnpid) &&
+            currentSnpid != '000';
+        targetSnpid = isUsableCustom || keepVendorSnpid
             ? currentSnpid
             : allocateFreeSnpid(
                 seed: targetRegKey,

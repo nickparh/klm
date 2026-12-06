@@ -429,7 +429,6 @@ class NicntContainer {
   static String rootNicntFileStem(String name) {
     final cleaned = name
         .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
         .trim()
         .replaceAll(RegExp(r'[. ]+$'), '');
     return cleaned.isEmpty ? 'Library' : cleaned;

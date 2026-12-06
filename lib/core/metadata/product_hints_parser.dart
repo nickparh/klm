@@ -112,7 +112,14 @@ class ProductHintsParser {
         );
       },
     );
-    return builder.buildDocument().toXmlString(pretty: true);
+    // Pretty printing normalizes text by default; keep leaf values (Name,
+    // RegKey, …) byte-exact so identities like `EDM Drumstep  Vol. 1` survive.
+    return builder.buildDocument().toXmlString(
+      pretty: true,
+      preserveWhitespace: (node) =>
+          node is XmlElement &&
+          node.children.every((child) => child is XmlText),
+    );
   }
 
   String rewriteXmlIdentity(

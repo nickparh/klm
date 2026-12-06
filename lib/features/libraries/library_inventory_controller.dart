@@ -672,6 +672,7 @@ class LibraryInventoryController extends ChangeNotifier {
           catalog: catalog,
           existingLibraries: workingLibraries,
           parser: parser,
+          reassignVendorSnpid: true,
         ).single;
         alignedCandidates.add(aligned);
 
