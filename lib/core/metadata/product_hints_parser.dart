@@ -20,12 +20,15 @@ class ProductHintsParser {
     r'&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)',
   );
 
+  /// Makes a Name / RegKey safe as a Windows file and registry name. Only
+  /// characters Windows forbids are replaced; inner spacing is kept exactly
+  /// (vendor identities such as `EDM Drumstep  Vol. 1` contain double spaces
+  /// and Kontakt matches them literally against Native Access).
   static String sanitizeSafeComponent(String raw) {
     var value = raw
         .replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')
         .replaceAll(':', ' - ')
         .replaceAll(RegExp(r'[<>"/\\|?*]'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
     while (value.endsWith('.') || value.endsWith(' ')) {
       value = value.substring(0, value.length - 1);

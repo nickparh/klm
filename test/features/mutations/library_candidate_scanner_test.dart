@@ -29,6 +29,30 @@ void main() {
     expect(candidates.single.toUpsertRequest().keys, isNot(contains('target')));
   });
 
+  test('keeps double spaces of the vendor identity exactly', () async {
+    final directory = await Directory.systemTemp.createTemp('klm-spacing-');
+    addTearDown(() => directory.delete(recursive: true));
+    await File('${directory.path}/EDM Drumstep  Vol. 1.nicnt').writeAsString(
+      _productHints(
+        name: 'EDM Drumstep  Vol. 1',
+        regKey: 'EDM Drumstep  Vol. 1',
+        snpid: '2d3',
+      ),
+    );
+
+    final candidate = (await scanner.scanDirectory(directory.path)).single;
+
+    expect(candidate.metadata.name, 'EDM Drumstep  Vol. 1');
+    expect(candidate.metadata.regKey, 'EDM Drumstep  Vol. 1');
+    expect(candidate.metadata.snpid, '2d3');
+    expect(candidate.patchExistingNicnt, isFalse);
+    expect(
+      candidate.productHintsXml,
+      contains('<RegKey>EDM Drumstep  Vol. 1</RegKey>'),
+    );
+    expect(candidate.toUpsertRequest()['regKey'], 'EDM Drumstep  Vol. 1');
+  });
+
   test(
     'readKontaktLibraryMetadata returns null for non-Kontakt folders',
     () async {

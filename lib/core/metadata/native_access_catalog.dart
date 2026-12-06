@@ -317,6 +317,26 @@ class NativeAccessCatalog {
       final collidingOwner =
           _librariesBySnpid[normalizedSnpid] ??
           _nonLibrariesBySnpid[normalizedSnpid];
+      if (collidingOwner != null &&
+          _sameExceptSpacing(collidingOwner, library)) {
+        return library.copyWith(
+          catalogConflictOwner: collidingOwner.name,
+          issues: [
+            ...library.issues,
+            LibraryIssue(
+              code: 'identity_spacing_mismatch',
+              message:
+                  'The registered name "${library.regKey ?? library.name}" '
+                  'differs from Native Access ("${collidingOwner.regKey}") '
+                  'only in spacing, so Kontakt reports "Library not found". '
+                  'Remove this registration, restore the original NICNT from '
+                  '<file>.nicnt.klm-backup if present, and add the library '
+                  'again.',
+              severity: IssueSeverity.warning,
+            ),
+          ],
+        );
+      }
       if (collidingOwner != null) {
         return library.copyWith(
           catalogConflictOwner: collidingOwner.name,
@@ -348,6 +368,34 @@ class NativeAccessCatalog {
       if (match != null) return match;
     }
     return null;
+  }
+
+  static String _spacingKey(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  /// Same product identity except for whitespace (e.g. a double space that an
+  /// older KLM collapsed when registering the library).
+  static bool _sameExceptSpacing(
+    ProductMetadata owner,
+    KontaktLibrary library,
+  ) {
+    final ownerKeys = {
+      owner.name,
+      owner.regKey,
+    }.where((value) => value.trim().isNotEmpty).toSet();
+    final libraryKeys = {
+      library.name,
+      ?library.regKey,
+    }.where((value) => value.trim().isNotEmpty).toSet();
+    for (final o in ownerKeys) {
+      for (final l in libraryKeys) {
+        if (o.trim().toLowerCase() != l.trim().toLowerCase() &&
+            _spacingKey(o) == _spacingKey(l)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static bool snpidMatchesCatalog(String actual, String catalogSnpid) =>

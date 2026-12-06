@@ -252,6 +252,8 @@ class AppLocalizations {
 
   static const _values = <String, Map<String, String>>{
     'en': {
+      'issue_identity_spacing_mismatch':
+          'The registered name differs from Native Access only in spacing (for example a double space), so Kontakt reports "Library not found". Remove this registration, restore the original NICNT from <file>.nicnt.klm-backup if it exists, and add the library again.',
       'createRootNicntTitle': 'Create root NICNT',
       'createRootNicntConfirmation':
           'KLM will write a single NICNT into the library\'s root folder from its current registration (name, RegKey, SNPID). The registration, existing files and the Kontakt database are not changed. Instrument subfolders never get a NICNT.',
@@ -649,6 +651,8 @@ class AppLocalizations {
       'err_invalid_field': 'Invalid value: {field}',
     },
     'es': {
+      'issue_identity_spacing_mismatch':
+          'El nombre registrado solo difiere de Native Access en los espacios (por ejemplo, un espacio doble), por eso Kontakt indica "Library not found". Elimina este registro, restaura el NICNT original desde <archivo>.nicnt.klm-backup si existe y vuelve a añadir la biblioteca.',
       'createRootNicntTitle': 'Crear NICNT raíz',
       'createRootNicntConfirmation':
           'KLM escribirá un único NICNT en la carpeta raíz de la biblioteca a partir de su registro actual (nombre, RegKey, SNPID). El registro, los archivos existentes y la base de datos de Kontakt no se modifican. Las subcarpetas de instrumentos nunca reciben un NICNT.',
@@ -962,6 +966,8 @@ class AppLocalizations {
           'El inventario solo está disponible en macOS y Windows.',
     },
     'pt': {
+      'issue_identity_spacing_mismatch':
+          'O nome registrado difere do Native Access apenas nos espaços (por exemplo, um espaço duplo), por isso o Kontakt mostra "Library not found". Remova este registro, restaure o NICNT original de <arquivo>.nicnt.klm-backup se existir e adicione a biblioteca novamente.',
       'createRootNicntTitle': 'Criar NICNT raiz',
       'createRootNicntConfirmation':
           'O KLM gravará um único NICNT na pasta raiz da biblioteca a partir do registro atual (nome, RegKey, SNPID). O registro, os arquivos existentes e o banco de dados do Kontakt não são alterados. Subpastas de instrumentos nunca recebem um NICNT.',
@@ -1238,6 +1244,8 @@ class AppLocalizations {
           'O inventário está disponível apenas no macOS e Windows.',
     },
     'zh': {
+      'issue_identity_spacing_mismatch':
+          '注册名称与 Native Access 仅在空格上不同（例如双空格），因此 Kontakt 显示 "Library not found"。请删除此注册，如存在 <文件>.nicnt.klm-backup 则用它恢复原始 NICNT，然后重新添加该库。',
       'createRootNicntTitle': '创建根 NICNT',
       'createRootNicntConfirmation':
           'KLM 将根据当前注册信息（名称、RegKey、SNPID）在库根目录中写入唯一的 NICNT。注册信息、现有文件和 Kontakt 数据库都不会被修改。乐器子文件夹永远不会生成 NICNT。',
@@ -1462,6 +1470,8 @@ class AppLocalizations {
       'diagnostic_unsupported_platform_message': '清单仅在 macOS 和 Windows 上可用。',
     },
     'ru': {
+      'issue_identity_spacing_mismatch':
+          'Зарегистрированное имя отличается от Native Access только пробелами (например, двойной пробел), поэтому Kontakt пишет «Library not found». Удалите эту регистрацию, восстановите исходный NICNT из <файл>.nicnt.klm-backup, если он есть, и добавьте библиотеку заново.',
       'createRootNicntTitle': 'Создать корневой NICNT',
       'createRootNicntConfirmation':
           'KLM запишет один NICNT в корневую папку библиотеки по её текущей регистрации (имя, RegKey, SNPID). Регистрация, существующие файлы и база Kontakt не изменяются. Во вложенных папках инструментов NICNT не создаётся.',

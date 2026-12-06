@@ -149,4 +149,47 @@ void main() {
     );
     expect(results[2].issues, isEmpty);
   });
+
+  test('a registration that differs from Native Access only in spacing is '
+      'reported precisely (EDM Drumstep  Vol. 1)', () {
+    final catalog = NativeAccessCatalog.parse('''
+<ProductHints>
+  <Product>
+    <Name>EDM Drumstep  Vol. 1</Name>
+    <RegKey>EDM Drumstep  Vol. 1</RegKey>
+    <SNPID>2d3</SNPID>
+    <Type>Content</Type>
+    <Relevance><Application>Kontakt</Application></Relevance>
+  </Product>
+</ProductHints>
+''');
+    const collapsed = KontaktLibrary(
+      id: 'edm',
+      name: 'EDM Drumstep Vol. 1',
+      regKey: 'EDM Drumstep Vol. 1',
+      snpid: '2d3',
+      sources: {
+        RegistrationSource.serviceCenter,
+        RegistrationSource.windowsRegistry,
+      },
+    );
+    const exact = KontaktLibrary(
+      id: 'edm2',
+      name: 'EDM Drumstep  Vol. 1',
+      regKey: 'EDM Drumstep  Vol. 1',
+      snpid: '2d3',
+      sources: {
+        RegistrationSource.serviceCenter,
+        RegistrationSource.windowsRegistry,
+      },
+    );
+
+    final results = catalog.applyTo(const [collapsed, exact]);
+
+    expect(results[0].issues.map((issue) => issue.code), [
+      'identity_spacing_mismatch',
+    ]);
+    expect(results[0].catalogConflictOwner, 'EDM Drumstep  Vol. 1');
+    expect(results[1].issues, isEmpty);
+  });
 }
